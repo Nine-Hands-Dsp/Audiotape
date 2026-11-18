@@ -1,0 +1,5 @@
+build/
+build-*/
+tools/_logo_white.png
+tools/__pycache__/
+*.gif
