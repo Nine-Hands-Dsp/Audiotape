@@ -2,6 +2,7 @@ name: Build Tolana VST3 (Windows + macOS)
 
 on:
   push:
+    paths-ignore: [ 'docs/**', 'design/**', 'tools/manual.py', 'tools/manual_assets/**', 'README.md' ]
   pull_request:
   workflow_dispatch:
 
