@@ -239,7 +239,13 @@ public:
         double bias = 0.5, bump = 0.5, tone = 0.5, wow = 0.1, flutter = 0.1, hiss = 0.25, age = 0.0, mix = 1.0;
         bool play = true, nr = false, link = true;
         double machineWF = 1.0;    // pleurage / scintillement propres a la machine (1 = reel ; 0 pour les mesures)
+        // bobine tenue a la main (scratch) : la bande suit la main (1 = vitesse normale, 0 = arretee, < 0 = en arriere) ;
+        // au lacher, le moteur la ramene a sa vitesse puis la lecture se recale (fondu) sur le direct
+        bool hold = false;
+        double holdSpeed = 0.0;
     };
+
+    static constexpr double maxScratchSec = 8.0;    // memoire de bande disponible pour le scratch
 
     static constexpr double baseDelayMs = 12.0;     // retard moyen de la ligne de pleurage (latence)
 
@@ -247,9 +253,10 @@ public:
     {
         fs = sampleRate;
         const int dl = (int) std::ceil (fs * 0.045) + 8;
+        const int tl = (int) std::ceil (fs * (0.045 + maxScratchSec)) + 16;
         for (auto& ch : chans)
         {
-            ch.line.assign ((size_t) dl, 0.0);
+            ch.line.assign ((size_t) tl, 0.0f);
             ch.dry.assign ((size_t) dl, 0.0);
             ch.wp = ch.dwp = 0;
             ch.hb.reset(); ch.hy.prepare (2.0 * fs);
@@ -257,6 +264,11 @@ public:
             ch.vu = 0;
         }
         baseDelay = baseDelayMs * 0.001 * fs;
+        maxLag = maxScratchSec * fs;
+        kHand = 1.0 - std::exp (-1.0 / (0.006 * fs));      // la bande suit la main en ~6 ms
+        kMotor = 1.0 - std::exp (-1.0 / (0.11 * fs));      // moteur : retour a la vitesse en ~0,35 s
+        kXf = 1.0 / (0.05 * fs);                            // recalage sur le direct : fondu de 50 ms
+        tapeV = 1.0; extraLag = 0.0; xf = -1.0;
         latency = (int) std::lround (baseDelay) + HalfBand::latencyBase;
         wowN.set (fs, 0.9); flutN.set (fs, 14.0); scrapeN.set (fs, 90.0); ageN.set (fs, 0.6); crinkleN.set (fs, 25.0);
         lastFormat = -1; lastBias = lastBump = lastTone = lastAge = -1;
@@ -310,10 +322,20 @@ public:
             phaseF += F.flutHz * ts; if (phaseF >= 1) phaseF -= 1;
             const double s = wowDev * (0.62 * std::sin (2 * pi * phaseW) + 0.22 * std::sin (2 * pi * phaseW2) + 0.55 * wowN.next (rng))
                            + flutDev * (0.55 * std::sin (2 * pi * phaseF) + 0.45 * flutN.next (rng) + 0.12 * scrapeN.next (rng));
-            speedNow = 1.0 + s;
             dly = dly * leak - s;          // retard (en echantillons) = - integrale de l'ecart de vitesse
             dly = std::clamp (dly, -0.9 * baseDelay, 0.9 * baseDelay);
-            const double readDelay = baseDelay + dly;
+
+            // ---- bobine tenue a la main (scratch) / moteur
+            tapeV += ((st.hold ? std::clamp (st.holdSpeed, -4.0, 4.0) : 1.0) - tapeV) * (st.hold ? kHand : kMotor);
+            extraLag = std::clamp (extraLag + (1.0 - tapeV), 0.0, maxLag);
+            if (! st.hold && xf < 0.0 && extraLag > 0.5 && std::abs (1.0 - tapeV) < 0.02) xf = 0.0;   // recalage apres le lacher
+            if (xf >= 0.0 && (xf += kXf) >= 1.0) { xf = -1.0; extraLag = 0.0; }
+            if (st.hold) xf = -1.0;
+            speedNow = (1.0 + s) * tapeV;
+            const double readDelay = baseDelay + dly + extraLag;
+            const double liveDelay = baseDelay + dly;
+            const double headGain = std::min (1.5, std::pow (std::abs (tapeV), 0.6));   // tension de lecture ~ vitesse de la bande
+            const double xa = xf >= 0.0 ? std::sin (0.5 * pi * xf) : 0.0, xb = xf >= 0.0 ? std::cos (0.5 * pi * xf) : 1.0;
 
             // ---- decrochages (usure) : creux de niveau + perte d'aigus, meme support pour les deux pistes
             double drop = 0.0;
@@ -353,15 +375,11 @@ public:
                 v = ch.hb.down (o0, o1);
 
                 // ---- support : pleurage / scintillement (ligne a retard, interpolation de Lagrange d'ordre 3)
-                ch.line[(size_t) ch.wp] = v;
-                const int LL = (int) ch.line.size();
-                double rp = (double) ch.wp - readDelay;
-                while (rp < 0) rp += LL;
-                const int i1 = (int) rp; const double fr = rp - i1;
-                const double y0 = ch.line[(size_t) ((i1 - 1 + LL) % LL)], y1 = ch.line[(size_t) i1],
-                             y2 = ch.line[(size_t) ((i1 + 1) % LL)], y3 = ch.line[(size_t) ((i1 + 2) % LL)];
-                v = y1 + fr * (0.5 * (y2 - y0) + fr * ((y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3) + fr * (0.5 * (y3 - y0) + 1.5 * (y1 - y2))));
-                ch.wp = (ch.wp + 1) % LL;
+                ch.line[(size_t) ch.wp] = (float) v;
+                v = readLine (ch, readDelay) * xb;
+                if (xf >= 0.0) v += readLine (ch, liveDelay) * xa;
+                v *= headGain;
+                ch.wp = (ch.wp + 1) % (int) ch.line.size();
 
                 // decrochage : niveau + aigus
                 if (drop > 1e-6)
@@ -406,7 +424,8 @@ public:
 private:
     struct Chan
     {
-        std::vector<double> line, dry;
+        std::vector<float> line;
+        std::vector<double> dry;
         int wp = 0, dwp = 0;
         HalfBand hb;
         Hysteresis hy;
@@ -421,7 +440,19 @@ private:
         for (auto* b : { &ch.preEmph, &ch.deEmph, &ch.loss1, &ch.loss2, &ch.bump, &ch.dip, &ch.hp, &ch.biasShelf,
                          &ch.toneShelf, &ch.dc, &ch.hissHp, &ch.dropLp, &ch.nrEncHf, &ch.nrDecHf })
             b->reset();
-        std::fill (ch.line.begin(), ch.line.end(), 0.0);
+        std::fill (ch.line.begin(), ch.line.end(), 0.0f);
+    }
+
+    // lecture interpolee (Lagrange d'ordre 3) a « delay » echantillons derriere l'ecriture
+    static inline double readLine (const Chan& ch, double delay)
+    {
+        const int LL = (int) ch.line.size();
+        double rp = (double) ch.wp - delay;
+        while (rp < 0) rp += LL;
+        const int i1 = (int) rp; const double fr = rp - i1;
+        const double y0 = ch.line[(size_t) ((i1 - 1 + LL) % LL)], y1 = ch.line[(size_t) (i1 % LL)],
+                     y2 = ch.line[(size_t) ((i1 + 1) % LL)], y3 = ch.line[(size_t) ((i1 + 2) % LL)];
+        return y1 + fr * (0.5 * (y2 - y0) + fr * ((y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3) + fr * (0.5 * (y3 - y0) + 1.5 * (y1 - y2))));
     }
 
     // Reduction de bruit facon Dolby B : plateau aigu glissant, +10 dB a bas niveau a l'enregistrement,
@@ -512,6 +543,7 @@ private:
     Rng rng { 7 };
     Rng rngs[2] { Rng (11), Rng (23) };
     SlowNoise wowN, flutN, scrapeN, ageN, crinkleN;
+    double maxLag = 384000.0, tapeV = 1.0, extraLag = 0.0, xf = -1.0, kHand = 0.003, kMotor = 0.0002, kXf = 0.0005;
     double dly = 0, phaseW = 0, phaseW2 = 0, phaseF = 0, speedNow = 1.0;
     double dropT = 0, dropLen = 0, dropDepth = 0;
     double gIn = 1, gOut = 1, gMix = 1, playMix = 1;

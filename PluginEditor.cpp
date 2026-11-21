@@ -73,7 +73,7 @@ void TolanaReel::timerCallback()
     }
     if (settle > 0 && --settle == 0) rebuild();
     angle += omega * dir * dt;
-    const float period = MathConstants<float>::twoPi / 3.0f;            // flasque a 3 fenetres : image identique tous les 120 deg
+    const float period = MathConstants<float>::twoPi;                    // un tour complet : aucun saut d'image
     if (std::abs (angle) > period) { const float w = std::fmod (angle, period); drawn += w - angle; angle = w; }
     if (dirty || std::abs (angle - drawn) > 1.0e-4f) { renderNow(); repaint(); }
 }
@@ -104,7 +104,7 @@ TolanaEditor::TolanaEditor (TolanaProcessor& p)
                                           png (BinaryData::reel_fix_png, BinaryData::reel_fix_pngSize), -1.0f);
     reelR = std::make_unique<TolanaReel> (png (BinaryData::reel_R_static_png, BinaryData::reel_R_static_pngSize),
                                           png (BinaryData::reel_front_rot_png, BinaryData::reel_front_rot_pngSize),
-                                          png (BinaryData::reel_fix_png, BinaryData::reel_fix_pngSize), 1.0f);
+                                          png (BinaryData::reel_fix_png, BinaryData::reel_fix_pngSize), -1.0f);
     reelL->setAngle (0.30f); reelR->setAngle (1.24f);
     addAndMakeVisible (*reelL); addAndMakeVisible (*reelR);
 
@@ -114,15 +114,17 @@ TolanaEditor::TolanaEditor (TolanaProcessor& p)
     kl.cap       = png (BinaryData::knob_cap_png, BinaryData::knob_cap_pngSize);
     kl.marker    = png (BinaryData::knob_marker_png, BinaryData::knob_marker_pngSize);
     kl.highlight = png (BinaryData::knob_highlight_png, BinaryData::knob_highlight_pngSize);
+    nh::Knob::Style ks;
+    ks.blurMax = 0.0f;                       // pas d'effet de vitesse sur les potards de Tolana (demande de l'utilisateur)
     for (int i = 0; i < 10; ++i)
     {
-        knobs[i] = std::make_unique<nh::Knob> (*proc.apvts.getParameter (TolanaProcessor::control (i).id), kl);
+        knobs[i] = std::make_unique<nh::Knob> (*proc.apvts.getParameter (TolanaProcessor::control (i).id), kl, ks);
         knobs[i]->onRightClick = [this, i] (const MouseEvent&) { showContextMenu (i); };
         addAndMakeVisible (*knobs[i]);
     }
     nh::Knob::Style ss;
     ss.startAngle = degreesToRadians (-105.0f); ss.endAngle = degreesToRadians (105.0f);
-    ss.steps = tolana::numFormats; ss.dragPixels = 180.0f;
+    ss.steps = tolana::numFormats; ss.dragPixels = 330.0f; ss.blurMax = 0.0f;   // ~50 px de glisser par cran, avec resistance
     selector = std::make_unique<nh::Knob> (*proc.apvts.getParameter ("format"), kl, ss);
     selector->onRightClick = [this] (const MouseEvent&) { showContextMenu (10); };
     addAndMakeVisible (*selector);
@@ -150,6 +152,7 @@ TolanaEditor::TolanaEditor (TolanaProcessor& p)
 
 TolanaEditor::~TolanaEditor()
 {
+    proc.holdReel.store (false);
     PopupMenu::dismissAllActiveMenus();
     stopTimer();
 }
@@ -455,8 +458,27 @@ void TolanaEditor::timerCallback()
     reelSpeed += ((play ? 1.0f : 0.0f) - reelSpeed) * (play ? 0.12f : 0.08f);
     if (reelSpeed < 0.002f) reelSpeed = 0.0f;
     const float lin = (float) F.ips * 2.54f * proc.tapeSpeed.load() * reelSpeed;      // cm / s
-    reelL->setAngularSpeed (lin / (reelCm * layout::packL));
-    reelR->setAngularSpeed (lin / (reelCm * layout::packR));
+    const float rL = reelCm * layout::packL, rR = reelCm * layout::packR;
+    if (grabbed >= 0)
+    {
+        // la bobine suit la main ; l'autre suit par la bande (meme vitesse lineaire) ; la bande suit (son)
+        const float dtS = (float) jlimit (0.005, 0.1, (now - grabLastMs) * 0.001);
+        grabLastMs = now;
+        const float d = grabAccum; grabAccum = 0.0f;
+        const float rg = grabbed == 0 ? rL : rR, ro = grabbed == 0 ? rR : rL;
+        (grabbed == 0 ? reelL : reelR)->addAngle (d);
+        (grabbed == 0 ? reelR : reelL)->addAngle (d * rg / ro);
+        const float linHand = -d / dtS * rg;                                  // cm / s, positif = sens de lecture
+        const float v = linHand / jmax (0.5f, (float) F.ips * 2.54f);
+        handSpeed += (v - handSpeed) * 0.6f;
+        proc.holdSpeed.store (jlimit (-4.0f, 4.0f, handSpeed));
+        reelL->setAngularSpeed (0.0f); reelR->setAngularSpeed (0.0f);
+    }
+    else
+    {
+        reelL->setAngularSpeed (lin / rL);
+        reelR->setAngularSpeed (lin / rR);
+    }
 
     // ---- redessins limites a ce qui change
     auto changed = [] (float& drawn, float v, float eps = 0.003f) { if (std::abs (drawn - v) < eps) return false; drawn = v; return true; };
@@ -623,10 +645,32 @@ TolanaEditor::Hit TolanaEditor::hitAt (Point<float> u, int* labelIdx) const
     return Hit::none;
 }
 
+int TolanaEditor::reelAt (Point<float> u) const
+{
+    if (u.getDistanceFrom (layout::reelL) < layout::reelRadius) return 0;
+    if (u.getDistanceFrom (layout::reelR) < layout::reelRadius) return 1;
+    return -1;
+}
+
 void TolanaEditor::mouseMove (const MouseEvent& e)
 {
-    hover = hitAt (toUnits (e.position));
-    setMouseCursor (hover == Hit::none ? MouseCursor::NormalCursor : MouseCursor::PointingHandCursor);
+    const auto u = toUnits (e.position);
+    hover = hitAt (u);
+    setMouseCursor (hover != Hit::none ? MouseCursor::PointingHandCursor
+                    : reelAt (u) >= 0 ? MouseCursor::DraggingHandCursor : MouseCursor::NormalCursor);
+}
+
+void TolanaEditor::mouseDrag (const MouseEvent& e)
+{
+    if (grabbed < 0) return;
+    const auto c = grabbed == 0 ? layout::reelL : layout::reelR;
+    const auto u = toUnits (e.position);
+    const float a = std::atan2 (u.y - c.y, u.x - c.x);
+    float d = a - grabAngle;
+    while (d > MathConstants<float>::pi) d -= MathConstants<float>::twoPi;
+    while (d < -MathConstants<float>::pi) d += MathConstants<float>::twoPi;
+    if (u.getDistanceFrom (c) > 6.0f) grabAccum += d;               // trop pres de l'axe : angle instable, ignore
+    grabAngle = a;
 }
 
 void TolanaEditor::mouseExit (const MouseEvent&) { hover = Hit::none; }
@@ -641,6 +685,19 @@ void TolanaEditor::mouseDown (const MouseEvent& e)
         return;
     }
     if (statusAlpha > 0.0f && layout::pill.contains (toUnits (e.position))) { statusUntil = 0.0; return; }
+    if (h == Hit::none)
+        if (const int r = reelAt (toUnits (e.position)); r >= 0)
+        {
+            // on attrape la bobine comme un vinyle : immobile = bande arretee, en arriere = lecture a l'envers
+            const auto c = r == 0 ? layout::reelL : layout::reelR;
+            const auto u = toUnits (e.position);
+            grabbed = r; grabAngle = std::atan2 (u.y - c.y, u.x - c.x); grabAccum = 0.0f;
+            grabLastMs = Time::getMillisecondCounterHiRes();
+            handSpeed = 0.0f;
+            proc.holdSpeed.store (0.0f);
+            proc.holdReel.store (true);
+            return;
+        }
     switch (h)
     {
         case Hit::btnPlay: pressed = 0; toggle ("play"); break;
@@ -654,7 +711,11 @@ void TolanaEditor::mouseDown (const MouseEvent& e)
     }
 }
 
-void TolanaEditor::mouseUp (const MouseEvent&) { pressed = -1; }
+void TolanaEditor::mouseUp (const MouseEvent&)
+{
+    pressed = -1;
+    if (grabbed >= 0) { grabbed = -1; proc.holdReel.store (false); }      // le moteur reprend la bande
+}
 
 //==============================================================================
 // Presets

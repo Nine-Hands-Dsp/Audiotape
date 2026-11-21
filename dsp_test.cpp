@@ -77,6 +77,25 @@ int main()
             if (std::abs (pk - 100 - e.latencySamples()) > 3) ++fails;
         }
     }
+    // scratch : bobine tenue (arret), en arriere, lacher -> retour au direct sans saut ni NaN
+    {
+        Engine e; e.prepare (48000, 256);
+        Engine::Settings st; st.format = 1; st.wow = 0; st.flutter = 0; st.hiss = 0; st.machineWF = 0;
+        const int N2 = 48000 * 4; std::vector<float> L (N2), R (N2);
+        for (int i = 0; i < N2; ++i) L[i] = R[i] = (float) (0.3 * std::sin (2 * pi * 440.0 * i / 48000.0));
+        double maxStep = 0, peak = 0;
+        for (int i = 0; i < N2; i += 256)
+        {
+            const double t = i / 48000.0;
+            st.hold = t > 0.5 && t < 1.6; st.holdSpeed = t < 1.0 ? 0.0 : -1.0;
+            float* io[2] { L.data() + i, R.data() + i }; e.process (io, 2, 256, st);
+        }
+        for (int i = 1; i < N2; ++i) { if (! std::isfinite (L[i])) { ++fails; break; } maxStep = std::max (maxStep, (double) std::abs (L[i] - L[i - 1])); peak = std::max (peak, (double) std::abs (L[i])); }
+        // a la fin (apres recalage) : sinus continu, meme niveau qu'au debut
+        double a = 0, b = 0; for (int i = 0; i < 19200; ++i) { a += L[i + 2400] * L[i + 2400]; b += L[N2 - 19200 + i] * L[N2 - 19200 + i]; }
+        std::printf ("scratch : crete %.2f, plus grand saut %.3f, niveau fin / debut %.2f dB\n", peak, maxStep, 10 * std::log10 (b / a));
+        if (maxStep > 0.2 || std::abs (10 * std::log10 (b / a)) > 1.0) ++fails;
+    }
     std::printf (fails ? "ECHEC (%d)\n" : "OK\n", fails);
     return fails ? 1 : 0;
 }

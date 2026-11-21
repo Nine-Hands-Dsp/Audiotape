@@ -188,6 +188,8 @@ void TolanaProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi
     st.play = pPlay->load (std::memory_order_relaxed) > 0.5f;
     st.nr = pNr->load (std::memory_order_relaxed) > 0.5f;
     st.link = pLink->load (std::memory_order_relaxed) > 0.5f;
+    st.hold = holdReel.load (std::memory_order_relaxed);
+    st.holdSpeed = holdSpeed.load (std::memory_order_relaxed);
 
     float* io[2] { buffer.getWritePointer (0), buffer.getWritePointer (jmin (1, outCh - 1)) };
     engine.process (io, jmin (2, outCh), n, st);

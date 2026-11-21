@@ -162,7 +162,8 @@ f += bullets(["<b>Windows</b> : téléchargez <b>Tolana-VST3-Windows.zip</b> (bo
               "<b>Tolana (NINE HANDS | DSP)</b>. Pour le piloter en MIDI, la piste doit recevoir le MIDI du contrôleur."])
 
 ov = [["N°", "Élément", "Rôle"],
-      ["1", "Bobines", "Tournent pendant la lecture, à la vitesse du format choisi (la galette pleine plus lentement que la galette presque vide) ; s'arrêtent avec PLAY."],
+      ["1", "Bobines", "Tournent dans le même sens pendant la lecture, à la vitesse du format choisi (la galette pleine plus lentement que la presque vide). "
+       "Attrapez-en une à la souris pour freiner, arrêter ou faire reculer la bande, comme un vinyle (section 5)."],
       ["2", "Bloc de têtes", "Effacement, enregistrement, lecture, cabestan et galet presseur : la bande y passe comme sur une vraie machine (décoratif)."],
       ["3", "FORMAT", "Sélecteur à 7 positions : 30, 15, 7½, 3¾ IPS, CHROME, FERRIC, MICRO. Clic sur un nom, glisser ou molette ; clic droit = MIDI Learn."],
       ["4", "VU-mètres", "Niveau de sortie gauche / droite, balistique VU (300 ms), 0 VU = −18 dBFS RMS. Lampes ambrées pendant la lecture."],
@@ -199,7 +200,8 @@ knobs = [["Commande", "Plage", "Effet"],
          ["OUTPUT", "−18 à +18 dB", "Niveau de sortie (s'ajoute à la compensation de LINK)."]]
 f += [P("Potards", "h2"), table(knobs, [22 * mm, 36 * mm, W - 58 * mm]),
       P("Souris sur les potards : glisser vers le haut pour augmenter (<b>Maj</b> = réglage fin), molette, <b>double-clic</b> = valeur par défaut. "
-        "Marqueur, chapeau et ombre tournent ensemble, avec un flou de mouvement quand on tourne vite.", "small"), PageBreak()]
+        "Le sélecteur FORMAT est cranté : il résiste, puis bascule d'un cran à la fois (environ 50 pixels de glisser par cran), "
+        "et la molette avance d'un cran par tour.", "small"), PageBreak()]
 
 f += [P("5. Touches, VU-mètres et lumières", "h1")]
 f += bullets(["<b>PLAY</b> : enfoncée = lecture (traitement actif, bobines en rotation, lampes des VU allumées) ; relâchée = arrêt (le son passe "
@@ -209,7 +211,14 @@ f += bullets(["<b>PLAY</b> : enfoncée = lecture (traitement actif, bobines en r
               "<b>LINK</b> : la sortie est baissée d'autant qu'INPUT est monté. Désactivez-le pour utiliser INPUT comme un vrai gain.",
               "<b>VU-mètres</b> : niveau du signal de sortie, balistique VU (300 ms) avec aiguille mécanique amortie ; 0 VU = −18 dBFS RMS, "
               "la référence des studios. Une aiguille qui reste dans le rouge indique un niveau de sortie élevé."])
-f += [KeepTogether([img(playstop, W), P("À gauche : arrêt (PLAY relâchée, lampes éteintes) · À droite : lecture.", "small")]),
+f += [P("Scratch : les bobines à la main", "h2"),
+      P("Cliquez sur une bobine et gardez le bouton enfoncé : la bande suit votre main, exactement comme un vinyle qu'on scratche. "
+        "Main immobile = bande arrêtée (le son s'éteint, comme une tête de lecture sur une bande à l'arrêt) ; en tournant dans le sens "
+        "de la lecture (sens inverse des aiguilles d'une montre), la bande avance plus ou moins vite, avec la hauteur qui suit ; dans l'autre sens, "
+        "elle repasse <b>à l'envers</b>. L'autre bobine suit par la bande. Au lâcher, le moteur ramène la bande à sa vitesse en un tiers "
+        "de seconde (effet de démarrage de bande) puis la lecture se recale en douceur sur le direct. Jusqu'à 8 secondes de bande "
+        "peuvent être rejouées en arrière. Le scratch agit quand PLAY est enfoncée."),
+      KeepTogether([img(playstop, W), P("À gauche : arrêt (PLAY relâchée, lampes éteintes) · À droite : lecture.", "small")]),
       P("Glow : intensité du halo des lumières", "h2"),
       P("Clic droit &gt; <b>Glow intensity</b> : <b>25 %</b>, <b>50 %</b>, <b>75 %</b> ou <b>100 %</b> (par défaut). Le réglage dose le halo des voyants "
         "et l'éclairage des cadrans ; la source lumineuse elle-même garde son éclat. Commun à toutes les instances, enregistré sur l'ordinateur."),
@@ -272,7 +281,8 @@ tech = [["Format", "VST3 - Windows 64 bits, macOS universel (Apple Silicon + Int
         ["Canaux", "mono vers stéréo, stéréo vers stéréo (les deux pistes partagent le même défilement)"],
         ["Saturation", "hystérésis de Jiles-Atherton, résolution Runge-Kutta 2, suréchantillonnage 2x (filtre demi-bande à phase linéaire, 63 points)"],
         ["Égalisation", "pré / désaccentuation par format, pertes de lecture (2 filtres du 2e ordre), bosse de tête + creux, coupe-bas, biais, TONE"],
-        ["Défilement", "ligne à retard interpolée (Lagrange 3) pilotée par l'écart de vitesse : pleurage, scintillement du cabestan, frottement"],
+        ["Défilement", "ligne à retard interpolée (Lagrange 3) pilotée par l'écart de vitesse : pleurage, scintillement du cabestan, frottement ; "
+         "scratch à la souris sur 8 s de bande (arrêt, marche arrière, redémarrage du moteur)"],
         ["Bande", "souffle modulé par le signal, décrochages aléatoires, réduction de bruit à plateau glissant"],
         ["Latence", "12 ms + 31 échantillons, annoncée à l'hôte ; signal direct (MIX, arrêt) retardé d'autant"],
         ["Fréquences", "44,1 - 192 kHz"],

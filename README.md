@@ -23,7 +23,7 @@ Les boutons ci-dessus téléchargent toujours la dernière version.
 
 | Commande | Rôle |
 |---|---|
-| **FORMAT** | Machine et support : 30 IPS, 15 IPS, 7½ IPS, 3¾ IPS (magnétophones à bobines), CHROME, FERRIC (cassettes), MICRO (microcassette). Chaque format a sa pré-accentuation, ses pertes d'aigus, sa bosse de tête, son souffle et sa stabilité de défilement. |
+| **FORMAT** | Sélecteur cranté (avec résistance). Machine et support : 30 IPS, 15 IPS, 7½ IPS, 3¾ IPS (magnétophones à bobines), CHROME, FERRIC (cassettes), MICRO (microcassette). Chaque format a sa pré-accentuation, ses pertes d'aigus, sa bosse de tête, son souffle et sa stabilité de défilement. |
 | **INPUT** | Niveau d'enregistrement sur la bande (−18 à +18 dB) : plus haut = plus de saturation et de compression. |
 | **BIAS** | Polarisation : à gauche, sous-polarisé (plus brillant, plus de distorsion) ; à droite, sur-polarisé (plus doux, plus propre). |
 | **BUMP** | Bosse de tête dans le grave (et son creux une octave au-dessus), de nulle à doublée ; midi = la machine choisie. |
@@ -37,6 +37,7 @@ Les boutons ci-dessus téléchargent toujours la dernière version.
 | **PLAY** | Lecture : relâchée, le plugin est contourné (les bobines s'arrêtent). |
 | **NR** | Réduction de bruit façon cassette (compresseur / expanseur d'aigus) : moins de souffle, léger « pompage » sur bande usée. |
 | **LINK** | La sortie compense automatiquement le niveau d'INPUT. |
+| **Bobines** | Tournent dans le même sens pendant la lecture. Attrapées à la souris, elles se scratchent comme un vinyle : main immobile = bande arrêtée, sens inverse = lecture à l'envers ; au lâcher, le moteur ramène la bande à sa vitesse. |
 
 Clic droit sur la façade : presets usine et utilisateur, MIDI, taille de la fenêtre (60 / 75 / 100 %, jusqu'à 150 % au coin), intensité du halo des lampes (Glow). Clic droit sur une commande : son MIDI Learn. Aucun CC n'est assigné par défaut ; les Program Change chargent les presets usine.
 

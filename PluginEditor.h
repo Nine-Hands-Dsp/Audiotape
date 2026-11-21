@@ -16,6 +16,7 @@ public:
     TolanaReel (juce::Image staticLayer, juce::Image frontLayer, juce::Image fixedLayer, float direction);
     void setAngularSpeed (float radPerSec) { omega = radPerSec; }
     void setAngle (float a) { angle = a; dirty = true; }
+    void addAngle (float d) { angle += d; }
     void resized() override { settle = frame.isValid() ? 3 : 1; }
     void paint (juce::Graphics& g) override { if (frame.isValid()) g.drawImage (frame, getLocalBounds().toFloat()); }
     bool hitTest (int, int) override { return false; }      // clics transmis a la facade
@@ -48,6 +49,7 @@ public:
     void parentHierarchyChanged() override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override;
 
@@ -111,6 +113,11 @@ private:
     float glow = 1.0f, lamp = 1.0f, needle[2] { 0.0f, 0.0f }, needleV[2] { 0.0f, 0.0f };
     float led[3] { 0, 0, 0 }, selLit = 1.0f, reelSpeed = 0.0f;
     int pressed = -1;
+    // scratch : bobine tenue a la souris (0 = gauche, 1 = droite, -1 = aucune)
+    int grabbed = -1;
+    float grabAngle = 0.0f, grabAccum = 0.0f, handSpeed = 0.0f;
+    double grabLastMs = 0.0;
+    int reelAt (juce::Point<float> u) const;
     Hit hover = Hit::none;
 
     juce::String statusText, presetText;

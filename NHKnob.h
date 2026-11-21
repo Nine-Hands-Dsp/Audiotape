@@ -19,6 +19,7 @@ public:
         float blurDecay  = 0.6f;
         float dragPixels = 250.0f;
         int   steps      = 0;        // > 1 : selecteur a crans (molette = un cran)
+        float detentHyst = 0.22f;    // resistance d'un cran : part de cran a depasser en plus du milieu avant de basculer
     };
 
     Knob (juce::RangedAudioParameter& p, Layers l) : Knob (p, std::move (l), Style()) {}
@@ -52,6 +53,17 @@ public:
         const auto range = style.dragPixels * (e.mods.isShiftDown() ? 5.0f : 1.0f);
         const auto dy = e.position.y - lastY; lastY = e.position.y;
         dragValue = juce::jlimit (0.0f, 1.0f, dragValue - dy / range);
+        if (style.steps > 1)
+        {
+            // selecteur cranté : il ne bascule qu'une fois la resistance du cran passee, puis repart du centre du nouveau cran
+            const float n = (float) (style.steps - 1);
+            const float cur = std::round (target * n), raw = dragValue * n;
+            float next = cur;
+            if (raw > cur + 0.5f + style.detentHyst) next = cur + 1.0f;
+            else if (raw < cur - 0.5f - style.detentHyst) next = cur - 1.0f;
+            if (next != cur) { setNormalised (next / n, true); dragValue = next / n; }
+            return;
+        }
         setNormalised (dragValue, true);
     }
     void mouseUp (const juce::MouseEvent&) override { if (dragging) attachment.endGesture(); dragging = false; }
@@ -90,7 +102,12 @@ private:
         }
         if (resizeSettle > 0 && --resizeSettle == 0) { rebuildCache(); dirty = true; }
 
-        shown = target;
+        if (style.steps > 1)
+        {
+            shown += (target - shown) * 0.6f;                  // le cran se met en place en 3-4 images
+            if (std::abs (target - shown) < 1.0e-3f) shown = target;
+        }
+        else shown = target;
         const auto a = angleFor (shown);
         const auto v = a - lastAngle;
         lastAngle = a;
