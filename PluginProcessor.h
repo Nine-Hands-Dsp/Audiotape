@@ -73,6 +73,9 @@ public:
 
     // ----- infos pour l'interface
     std::atomic<float> vuL { 0.0f }, vuR { 0.0f }, tapeSpeed { 1.0f };
+    // bobine tenue a la souris (scratch) : ecrit par l'interface, lu par le thread audio
+    std::atomic<bool> holdReel { false };
+    std::atomic<float> holdSpeed { 0.0f };
     bool isPlaying() const { return pPlay->load (std::memory_order_relaxed) > 0.5f; }
     int formatIndex() const { return juce::jlimit (0, tolana::numFormats - 1, (int) std::lround (pFormat->load (std::memory_order_relaxed))); }
     float rawValue (const char* id) const { return apvts.getRawParameterValue (id)->load (std::memory_order_relaxed); }
