@@ -734,6 +734,7 @@ void TolanaEditor::askUserPresetName (int slot)
 {
     nameDialog = std::make_unique<AlertWindow> ("Save user preset " + String (slot), "Preset name:", MessageBoxIconType::NoIcon, this);
     nameDialog->addTextEditor ("name", proc.presetName.isNotEmpty() ? proc.presetName : "User " + String (slot));
+    if (auto* te = nameDialog->getTextEditor ("name")) te->setLookAndFeel (&menuLnf);   // clic droit : menu standard du plugin
     nameDialog->addButton ("Save", 1, KeyPress (KeyPress::returnKey));
     nameDialog->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
     nameDialog->enterModalState (true, ModalCallbackFunction::create ([this, slot] (int r)

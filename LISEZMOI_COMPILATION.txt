@@ -1,0 +1,25 @@
+TOLANA 1.0.1 (NINE HANDS | DSP) - sources completes pour compiler en local
+=========================================================================
+
+Contenu
+  CMakeLists.txt            projet CMake (JUCE 8.0.15, VST3, Windows + macOS)
+  PluginProcessor.*         parametres, presets, MIDI Learn, scratch
+  PluginEditor.*            interface (bobines, VU, touches, potards, menus)
+  TapeEngine.h              moteur de bande (hysteresis, pleurage, souffle, NR...)
+  NHKnob.h, NineHands*.h, WigaWindowSize.h, WindowMinSize.*   pieces communes NINE HANDS | DSP
+  *.png, *.ttf, NineHandsLogo.svg   visuel et polices integres au plugin
+  dsp_test.cpp              test du moteur (g++ -O2 -std=c++17 -I. dsp_test.cpp)
+  tools/                    generation du visuel (make_art.py), notice (manual.py), outil de captures (render)
+  assets/                   pieces photo (ChatGPT), polices, logos
+  docs/                     notice PDF
+
+Windows
+  1. Installer Visual Studio 2022 (charge de travail "Developpement Desktop en C++"), CMake et Git.
+  2. Double-cliquer COMPILER_WINDOWS.bat
+     (ou dans un terminal :  cmake -B build -G "Visual Studio 17 2022" -A x64
+                             cmake --build build --config Release)
+  3. Le plugin : build\Tolana_artefacts\Release\VST3\Tolana.vst3
+     -> le copier dans C:\Program Files\Common Files\VST3\ (ou le dossier VST3 de votre choix), Re-scan dans Reaper.
+
+Avec NineHands Compilateur : pointer l'outil sur ce dossier (il contient le CMakeLists.txt a la racine).
+Sans Internet : passer un JUCE 8.0.15 deja telecharge avec -DJUCE_DIR=C:\chemin\vers\JUCE.
