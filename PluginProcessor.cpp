@@ -333,6 +333,7 @@ void TolanaProcessor::setStateInformation (const void* data, int size)
         {
             for (int i = 0; i < numControls; ++i) ccMap[i].store (jlimit (-1, 127, xml->getIntAttribute (control (i).key, -1)));
             uiSizeIdx = jlimit (-1, 2, xml->getIntAttribute ("uiSize", -1));
+            uiSizeIdx = -1;   // NINEHANDS_SIZE_SESSION : la fenetre rouvre a la taille par defaut du plugin (taille de l'instance gardee pendant la session seulement)
             presetName = xml->getStringAttribute ("presetName");
             currentProgram = xml->getIntAttribute ("program", 1);
             apvts.replaceState (ValueTree::fromXml (*xml));
