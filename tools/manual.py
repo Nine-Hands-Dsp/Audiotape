@@ -118,8 +118,8 @@ def table(rows, widths, header=True):
 
 # ---------- donnees (identiques au code livre : TapeEngine.h, PluginProcessor.cpp) ----------
 # format : nom, machine, pre-accentuation, pertes, bosse, coupe-bas, souffle, pleurage/scint.
-FORMATS = [("30 IPS", "Magnétophone de studio, 76 cm/s", "+4 dB @ 6 kHz", "au-delà de 20 kHz", "92 Hz, +1,8 dB", "26 Hz", "−79 dBFS", "0,025 % / 0,025 %"),
-           ("15 IPS", "Magnétophone de studio, 38 cm/s", "+6 dB @ 3,2 kHz", "au-delà de 20 kHz", "54 Hz, +3 dB", "20 Hz", "−73 dBFS", "0,04 % / 0,045 %"),
+FORMATS = [("30 IPS", "Magnétophone de studio, 76 cm/s", "+4 dB @ 6 kHz", ""au-delà de 20 kHz"gt; 20 kHz", "92 Hz, +1,8 dB", "26 Hz", "−79 dBFS", "0,025 % / 0,025 %"),
+           ("15 IPS", "Magnétophone de studio, 38 cm/s", "+6 dB @ 3,2 kHz", ""au-delà de 20 kHz"gt; 20 kHz", "54 Hz, +3 dB", "20 Hz", "−73 dBFS", "0,04 % / 0,045 %"),
            ("7½ IPS", "Studio / semi-pro, 19 cm/s", "+8 dB @ 1,8 kHz", "17 kHz", "38 Hz, +3,2 dB", "17 Hz", "−66 dBFS", "0,09 % / 0,10 %"),
            ("3¾ IPS", "Magnétophone domestique, 9,5 cm/s", "+10 dB @ 1,3 kHz", "12 kHz", "27 Hz, +2,6 dB", "16 Hz", "−59 dBFS", "0,20 % / 0,22 %"),
            ("CHROME", "Cassette type II (70 µs), 4,76 cm/s", "+9 dB @ 2,3 kHz", "16 kHz", "72 Hz, +1,5 dB", "28 Hz", "−57 dBFS", "0,16 % / 0,15 %"),
@@ -183,7 +183,7 @@ f += [P("4. Les commandes en détail", "h1"), P("FORMAT : la machine et le suppo
         "bosse de tête et coupe-bas, souffle, stabilité du défilement et marge avant saturation (les cassettes et la microcassette saturent plus tôt). "
         "Le niveau petit signal reste le même d'un format à l'autre : on compare les machines à volume égal.")]
 fmt = [["Format", "Machine / support", "Pré-accent.", "Pertes", "Bosse de tête", "Coupe-bas", "Souffle*", "Pleurage / scint."]] + [list(r) for r in FORMATS]
-f += [table(fmt, [15 * mm, 38 * mm, 22 * mm, 14 * mm, 22 * mm, 15 * mm, 15 * mm, W - 141 * mm]),
+f += [table(fmt, [15 * mm, 36 * mm, 21 * mm, 17 * mm, 22 * mm, 14 * mm, 15 * mm, W - 140 * mm]),
       P("* Souffle de la bande avec HISS à midi, avant la réduction de bruit ; AGE l'augmente jusqu'à +4 dB.", "small")]
 knobs = [["Commande", "Plage", "Effet"],
          ["INPUT", "−18 à +18 dB (défaut +3)", "Niveau d'enregistrement. Vers +6 / +12 dB, la bande compresse, arrondit les crêtes et ajoute des harmoniques "
@@ -220,7 +220,7 @@ f += [P("Scratch : les bobines à la main", "h2"),
         "peuvent être rejouées en arrière. Le scratch agit quand PLAY est enfoncée."),
       KeepTogether([img(playstop, W), P("À gauche : arrêt (PLAY relâchée, lampes éteintes) · À droite : lecture.", "small")]),
       P("Glow : intensité du halo des lumières", "h2"),
-      P("Clic droit &gt; <b>Glow intensity</b> : <b>25 %</b>, <b>50 %</b>, <b>75 %</b> ou <b>100 %</b> (par défaut). Le réglage dose le halo des voyants "
+      P("Clic droit &gt; <b>Glow Intensity</b> : <b>25 %</b>, <b>50 %</b>, <b>75 %</b> ou <b>100 %</b> (par défaut). Le réglage dose le halo des voyants "
         "et l'éclairage des cadrans ; la source lumineuse elle-même garde son éclat. Commun à toutes les instances, enregistré sur l'ordinateur."),
       KeepTogether([img(glow_img, W * 0.5), P("Glow 25 %, 50 %, 75 % et 100 %.", "small")])]
 
@@ -233,34 +233,34 @@ f += [P("6. MIDI", "h1"),
       P("Toutes les commandes se pilotent par un footswitch, une pédale d'expression ou un contrôleur MIDI. <b>Aucun CC n'est assigné par défaut</b> : "
         "tout passe par le <b>MIDI Learn</b>.")]
 f += bullets(["<b>Clic droit sur une commande</b> (potard, sélecteur FORMAT ou l'un de ses noms, touche) : <b>MIDI Learn</b>, <b>Clear MIDI</b>, "
-              "<b>Cancel MIDI learn</b>. La ligne d'état affiche <b>MIDI LEARN</b> tant qu'elle attend ; le premier CC reçu est assigné et confirmé "
+              "<b>Cancel MIDI Learn</b>. La ligne d'état affiche <b>MIDI LEARN</b> tant qu'elle attend ; le premier CC reçu est assigné et confirmé "
               "(<i>Wow = CC 11</i>). Un CC déjà utilisé par une autre commande lui est retiré.",
-              "<b>Clic droit ailleurs &gt; MIDI</b> : Learn de chacune des 14 commandes avec son CC actuel, <b>Clear all MIDI assignments</b>, "
+              "<b>Clic droit ailleurs &gt; MIDI</b> : Learn de chacune des 14 commandes avec son CC actuel, <b>Clear All MIDI Assignments</b>, "
               "touches MIDI à accrochage ou momentanées.",
               "Les assignations sont enregistrées avec le projet ; tous les paramètres sont aussi automatisables depuis le DAW."])
 f += [KeepTogether([Spacer(1, 1 * mm), table(midi, [62 * mm, W - 62 * mm])])]
 
 f += [P("7. Fenêtre, menus et ligne d'état", "h1")]
 f += bullets(["La fenêtre s'ouvre à la taille par défaut, <b>60 %</b> tant que vous n'en choisissez pas une autre, et ne peut jamais être plus petite.",
-              "Clic droit &gt; <b>Plugin size</b> : <b>60 %</b>, <b>75 %</b> ou <b>100 %</b> ; <b>Default size</b> choisit la taille d'ouverture de toutes les "
+              "Clic droit &gt; <b>Plugin Size</b> : <b>60 %</b>, <b>75 %</b> ou <b>100 %</b> ; <b>Default size</b> choisit la taille d'ouverture de toutes les "
               "nouvelles fenêtres de Tolana. On peut aussi agrandir la fenêtre par son coin, jusqu'à 150 % (proportions conservées).",
               "Les menus du clic droit s'ouvrent là où vous cliquez.",
               "La <b>barre de presets</b> et la <b>ligne d'état</b> partagent la pastille en haut de la façade. Au repos : le preset en cours (ou <i>Edited</i>). "
               "Dès qu'un réglage bouge (souris, automation, MIDI), la valeur s'affiche en direct puis s'efface ; un clic fait revenir la barre de presets."])
 f += [KeepTogether([img(bar_img, 80 * mm), P("La pastille : barre de presets, puis ligne d'état pendant un réglage.", "small")])]
 menu = [["Entrée", "Contenu"],
-        ["Factory presets", "les 12 presets usine (section 8)"],
-        ["Load / Save user preset", "User 1 … 9, communs à toutes les instances"],
-        ["MIDI", "Learn x14 · Cancel / Clear all MIDI assignments · touches à accrochage / momentanées · Program Change"],
-        ["Plugin size", "60 % · 75 % · 100 % · Default size"],
-        ["Glow intensity", "25 % · 50 % · 75 % · 100 % (default)"],
-        ["Clic droit sur une commande", "MIDI Learn / Clear MIDI / Cancel MIDI learn"]]
+        ["Factory Presets", "les 12 presets usine (section 8)"],
+        ["Load / Save User Preset", "User 1 … 9, communs à toutes les instances"],
+        ["MIDI", "Learn x14 · Cancel / Clear All MIDI Assignments · touches à accrochage / momentanées · Program Change"],
+        ["Plugin Size", "60 % · 75 % · 100 % · Default size"],
+        ["Glow Intensity", "25 % · 50 % · 75 % · 100 % (default)"],
+        ["Clic droit sur une commande", "MIDI Learn / Clear MIDI / Cancel MIDI Learn"]]
 f += [KeepTogether([Spacer(1, 2 * mm), table(menu, [48 * mm, W - 48 * mm])])]
 
 pre = [["PC", "Preset", "Format", "Caractère"]] + [[str(i), "<b>" + n + "</b>", fm, d] for i, (n, fm, d) in enumerate(PRESETS)]
 f += [PageBreak(), P("8. Presets", "h1"),
-      P("Les 12 presets usine sont des programmes VST3 : menu des presets du DAW, flèches et nom de la barre de presets, clic droit &gt; Factory presets. "
-        "Clic droit &gt; <b>Save user preset</b> enregistre jusqu'à 9 presets personnels (%APPDATA%\\Nine Hands DSP\\Tolana\\ sous Windows, "
+      P("Les 12 presets usine sont des programmes VST3 : menu des presets du DAW, flèches et nom de la barre de presets, clic droit &gt; Factory Presets. "
+        "Clic droit &gt; <b>Save User Preset</b> enregistre jusqu'à 9 presets personnels (%APPDATA%\\Nine Hands DSP\\Tolana\\ sous Windows, "
         "~/Library/Nine Hands DSP/Tolana/ sous macOS)."),
       KeepTogether([table(pre, [9 * mm, 40 * mm, 18 * mm, W - 67 * mm])]),
       Spacer(1, 3 * mm), KeepTogether([img(lofi_img, W * 0.8), P("Le preset Lo-Fi Beats (cassette ferrique).", "small")])]
@@ -279,8 +279,8 @@ f += bullets(["<b>Mix et mastering</b> : 30 ou 15 IPS, INPUT entre 0 et +6 dB, L
 
 tech = [["Format", "VST3 - Windows 64 bits, macOS universel (Apple Silicon + Intel) - NINE HANDS | DSP"],
         ["Canaux", "mono vers stéréo, stéréo vers stéréo (les deux pistes partagent le même défilement)"],
-        ["Saturation", "hystérésis de Jiles-Atherton, résolution Runge-Kutta 2, suréchantillonnage 2x (filtre demi-bande à phase linéaire, 63 points)"],
-        ["Égalisation", "pré / désaccentuation par format, pertes de lecture (2 filtres du 2e ordre), bosse de tête + creux, coupe-bas, biais, TONE"],
+        ["Saturation", "hystérésis de Jiles-Atherton, résolution Runge-Kutta 2, suréchantillonnage jusqu'à 8x (filtres demi-bandes à phase linéaire)"],
+        ["Égalisation", "pré / désaccentuation par format, pertes de lecture propres à chaque format, bosse de tête + creux, coupe-bas, biais, TONE"],
         ["Défilement", "ligne à retard interpolée (Lagrange 3) pilotée par l'écart de vitesse : pleurage, scintillement du cabestan, frottement ; "
          "scratch à la souris sur 8 s de bande (arrêt, marche arrière, redémarrage du moteur)"],
         ["Bande", "souffle modulé par le signal, décrochages aléatoires, réduction de bruit à plateau glissant"],
