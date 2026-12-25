@@ -725,7 +725,7 @@ void TolanaEditor::stepPreset (int delta)
 {
     const int n = (int) TolanaProcessor::factoryPresets().size();
     int cp = proc.getCurrentProgram();
-    if (proc.presetName != TolanaProcessor::factoryPresets()[(size_t) jlimit (0, n - 1, cp)].name)
+    if (proc.presetName != String::fromUTF8 (TolanaProcessor::factoryPresets()[(size_t) jlimit (0, n - 1, cp)].name))
         cp = delta > 0 ? -1 : 0;
     proc.setCurrentProgram ((cp + delta + n) % n);
     proc.updateHostDisplay (AudioProcessor::ChangeDetails().withProgramChanged (true));

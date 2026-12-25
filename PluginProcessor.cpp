@@ -45,7 +45,7 @@ String TolanaProcessor::valueText (int i, float v)
         case 0: case 9: return (v >= 0 ? "+" : "") + String (v, 1) + " dB";
         case 1: { const int d = roundToInt ((v - 0.5f) * 200.0f); return d == 0 ? String ("0 (nominal)") : (d < 0 ? String (d) + " (under)" : "+" + String (d) + " (over)"); }
         case 3: { const float db = (v - 0.5f) * 14.0f; return (db >= 0 ? "+" : "") + String (db, 1) + " dB"; }
-        case 10: return tolana::format (roundToInt (v)).longName;
+        case 10: return String::fromUTF8 (tolana::format (roundToInt (v)).longName);
         case 11: return v > 0.5f ? "Play" : "Stop (bypass)";
         case 12: case 13: return v > 0.5f ? "On" : "Off";
         default: return String (roundToInt (v * 100.0f)) + " %";
@@ -72,7 +72,7 @@ AudioProcessorValueTreeState::ParameterLayout TolanaProcessor::createLayout()
     pct ("mix", "Mix", 1.0f, 8);
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "output", 1 }, "Output", NormalisableRange<float> (-18.0f, 18.0f), 0.0f,
         AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return valueText (9, v); })));
-    StringArray fmts; for (int i = 0; i < tolana::numFormats; ++i) fmts.add (tolana::format (i).longName);
+    StringArray fmts; for (int i = 0; i < tolana::numFormats; ++i) fmts.add (String::fromUTF8 (tolana::format (i).longName));
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "format", 1 }, "Format", fmts, 1));
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "play", 1 }, "Play (Bypass When Off)", true));
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "nr", 1 }, "Noise Reduction", false));
@@ -103,7 +103,7 @@ TolanaProcessor::TolanaProcessor()
         pCtl[i] = raw (control (i).id);
         pendingValue[i].store (0.0f); pendingSet[i].store (false);
     }
-    presetName = factoryPresets()[1].name;
+    presetName = String::fromUTF8 (factoryPresets()[1].name);
     resetMidiMap();
     startTimerHz (60);
 }
@@ -245,7 +245,7 @@ int TolanaProcessor::getNumPrograms() { return (int) factoryPresets().size(); }
 
 const String TolanaProcessor::getProgramName (int i)
 {
-    if (isPositiveAndBelow (i, (int) factoryPresets().size())) return factoryPresets()[(size_t) i].name;
+    if (isPositiveAndBelow (i, (int) factoryPresets().size())) return String::fromUTF8 (factoryPresets()[(size_t) i].name);
     return {};
 }
 
@@ -253,7 +253,7 @@ void TolanaProcessor::setCurrentProgram (int i)
 {
     if (! isPositiveAndBelow (i, (int) factoryPresets().size())) return;
     currentProgram = i;
-    applyPreset (factoryPresets()[(size_t) i], factoryPresets()[(size_t) i].name);
+    applyPreset (factoryPresets()[(size_t) i], String::fromUTF8 (factoryPresets()[(size_t) i].name));
 }
 
 void TolanaProcessor::applyPreset (const FactoryPreset& p, const String& name)
@@ -349,7 +349,9 @@ void TolanaProcessor::setStateInformation (const void* data, int size)
             for (int i = 0; i < numControls; ++i) ccMap[i].store (jlimit (-1, 127, xml->getIntAttribute (control (i).key, -1)));
             uiSizeIdx = jlimit (-1, 2, xml->getIntAttribute ("uiSize", -1));
             uiSizeIdx = -1;   // NINEHANDS_SIZE_SESSION : la fenetre rouvre a la taille par defaut du plugin (taille de l'instance gardee pendant la session seulement)
-            presetName = xml->getStringAttribute ("presetName");
+            presetName = xml->getStringAttribute ("presetName")
+                             .replace (String::fromUTF8 ("Â½"), String::fromUTF8 ("½"))      // noms mal codés dans les projets d'avant la 1.0.4
+                             .replace (String::fromUTF8 ("Â¾"), String::fromUTF8 ("¾"));
             currentProgram = xml->getIntAttribute ("program", 1);
             apvts.replaceState (ValueTree::fromXml (*xml));
         }

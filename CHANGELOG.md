@@ -1,5 +1,9 @@
 # Tolana - historique des modifications
 
+## 1.1.1 (25 déc. 2026)
+- Format et presets : les vitesses « 7½ IPS » et « 3¾ IPS » s'affichent correctement dans le DAW et dans la barre de presets (avant : « 7Â½ IPS »). Les projets déjà enregistrés affichent aussi le bon nom.
+- Flèches de presets : depuis « Demo Tape 7½ IPS » et « Home Deck 3¾ IPS », elles passent bien au preset suivant ou précédent.
+
 ## 1.1.0 (25 déc. 2026)
 - Aigus forts nettement plus propres : les notes parasites (repliement) disparaissent.
 - Même son à toutes les fréquences d'échantillonnage (souffle et aigus).
