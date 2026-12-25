@@ -153,7 +153,7 @@ f += [P("1. Présentation", "h1"),
         "désaccentuation, les <b>pertes d'aigus</b> de la tête (entrefer, espacement), la <b>bosse de tête</b> dans le grave et le coupe-bas. "
         "Chaque format a ses propres valeurs : c'est la vitesse de défilement qui fait le caractère d'une machine."),
       P("2. Installation", "h1")]
-f += bullets(["<b>Windows</b> : téléchargez <b>Tolana-VST3-Windows.zip</b> (bouton du dépôt GitHub Nine-Hands-Dsp/audiotape), décompressez-le "
+f += bullets(["<b>Windows</b> : téléchargez <b>Tolana-VST3-Windows.zip</b> (dernière version publiée sur GitHub), décompressez-le "
               "et copiez <b>Tolana.vst3</b> dans <b>C:\\Program Files\\Common Files\\VST3\\</b>.",
               "<b>macOS</b> (universel, Apple Silicon et Intel) : téléchargez <b>Tolana-VST3-macOS.zip</b>, copiez <b>Tolana.vst3</b> dans "
               "<b>~/Library/Audio/Plug-Ins/VST3/</b>, puis lancez une fois dans le Terminal : "
