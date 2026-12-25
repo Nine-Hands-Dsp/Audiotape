@@ -198,12 +198,12 @@ knobs = [["Commande", "Plage", "Effet"],
          ["AGE", "0 à 100 %", "Usure : décrochages (creux de niveau et perte d'aigus de 30 à 250 ms), pertes d'aigus, niveau instable, souffle et scintillement en plus."],
          ["MIX", "0 à 100 %", "Mélange avec le signal direct. Le direct est retardé de la même latence : pas de filtrage en peigne."],
          ["OUTPUT", "−18 à +18 dB", "Niveau de sortie (s'ajoute à la compensation de LINK)."]]
-f += [P("Potards", "h2"), table(knobs, [22 * mm, 36 * mm, W - 58 * mm]),
+f += [P("Potards", "h2"), table(knobs, [25 * mm, 36 * mm, W - 61 * mm]), PageBreak()]
+
+f += [P("5. Touches, VU-mètres et lumières", "h1"),
       P("Souris sur les potards : glisser vers le haut pour augmenter (<b>Maj</b> = réglage fin), molette, <b>double-clic</b> = valeur par défaut. "
         "Le sélecteur FORMAT est cranté : il résiste, puis bascule d'un cran à la fois (environ 50 pixels de glisser par cran), "
-        "et la molette avance d'un cran par tour.", "small"), PageBreak()]
-
-f += [P("5. Touches, VU-mètres et lumières", "h1")]
+        "et la molette avance d'un cran par tour.", "small")]
 f += bullets(["<b>PLAY</b> : enfoncée = lecture (traitement actif, bobines en rotation, lampes des VU allumées) ; relâchée = arrêt (le son passe "
               "intact, avec la même latence, en fondu de 30 ms). Le voyant ambré au-dessus de la touche suit l'état.",
               "<b>NR</b> : réduction de bruit à compandeur : les aigus faibles sont relevés à l'enregistrement et abaissés à la lecture, ce qui "
