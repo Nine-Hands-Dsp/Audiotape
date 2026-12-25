@@ -118,8 +118,8 @@ def table(rows, widths, header=True):
 
 # ---------- donnees (identiques au code livre : TapeEngine.h, PluginProcessor.cpp) ----------
 # format : nom, machine, pre-accentuation, pertes, bosse, coupe-bas, souffle, pleurage/scint.
-FORMATS = [("30 IPS", "Magnétophone de studio, 76 cm/s", "+4 dB @ 6 kHz", ""au-delà de 20 kHz"gt; 20 kHz", "92 Hz, +1,8 dB", "26 Hz", "−79 dBFS", "0,025 % / 0,025 %"),
-           ("15 IPS", "Magnétophone de studio, 38 cm/s", "+6 dB @ 3,2 kHz", ""au-delà de 20 kHz"gt; 20 kHz", "54 Hz, +3 dB", "20 Hz", "−73 dBFS", "0,04 % / 0,045 %"),
+FORMATS = [("30 IPS", "Magnétophone de studio, 76 cm/s", "+4 dB @ 6 kHz", "&gt; 20 kHz", "92 Hz, +1,8 dB", "26 Hz", "−79 dBFS", "0,025 % / 0,025 %"),
+           ("15 IPS", "Magnétophone de studio, 38 cm/s", "+6 dB @ 3,2 kHz", "&gt; 20 kHz", "54 Hz, +3 dB", "20 Hz", "−73 dBFS", "0,04 % / 0,045 %"),
            ("7½ IPS", "Studio / semi-pro, 19 cm/s", "+8 dB @ 1,8 kHz", "17 kHz", "38 Hz, +3,2 dB", "17 Hz", "−66 dBFS", "0,09 % / 0,10 %"),
            ("3¾ IPS", "Magnétophone domestique, 9,5 cm/s", "+10 dB @ 1,3 kHz", "12 kHz", "27 Hz, +2,6 dB", "16 Hz", "−59 dBFS", "0,20 % / 0,22 %"),
            ("CHROME", "Cassette type II (70 µs), 4,76 cm/s", "+9 dB @ 2,3 kHz", "16 kHz", "72 Hz, +1,5 dB", "28 Hz", "−57 dBFS", "0,16 % / 0,15 %"),
