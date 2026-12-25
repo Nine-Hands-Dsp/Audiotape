@@ -96,6 +96,32 @@ int main()
         std::printf ("scratch : crete %.2f, plus grand saut %.3f, niveau fin / debut %.2f dB\n", peak, maxStep, 10 * std::log10 (b / a));
         if (maxStep > 0.2 || std::abs (10 * std::log10 (b / a)) > 1.0) ++fails;
     }
+    // qualite : repliement, reducteur de bruit transparent, aucun clic au changement de reglage
+    {
+        auto run = [] (Engine& e, const Engine::Settings& st, std::vector<float>& L, std::vector<float>& R, size_t from, size_t to)
+        { for (size_t i = from; i < to; i += 256) { float* io[2] { L.data() + i, R.data() + i }; e.process (io, 2, (int) std::min<size_t> (256, to - i), st); } };
+        auto mag = [] (const std::vector<float>& v, double f)
+        { double a = 0, b = 0, w = 0; const size_t n = 12000; for (size_t i = 0; i < n; ++i) { const double k = 0.5 - 0.5 * std::cos (2 * pi * i / n), ph = 2 * pi * f * i / 48000.0;
+          a += k * v[24000 + i] * std::cos (ph); b += k * v[24000 + i] * std::sin (ph); w += k; } return 2 * std::sqrt (a * a + b * b) / w; };
+        Engine::Settings st; st.format = 0; st.wow = 0; st.flutter = 0; st.hiss = 0; st.machineWF = 0;
+        const size_t n = 48000;
+        std::vector<float> L (n), R (n);
+        auto sine = [&] (double f, double a) { for (size_t i = 0; i < n; ++i) L[i] = R[i] = (float) (a * std::sin (2 * pi * f * i / 48000.0)); };
+        { Engine e; e.prepare (48000, 256); auto s = st; s.inputDb = 9; sine (7000, 1.0); run (e, s, L, R, 0, n);
+          const double al = 20 * std::log10 ((mag (L, 5000) + 1e-12) / mag (L, 7000));      // harmonique 35 kHz repliee a 13 kHz / 5 kHz
+          std::printf ("repliement 7 kHz fort : %.1f dB\n", al); if (al > -60) ++fails; }
+        for (double lvl : { -35.0, -25.0, -15.0 })
+        {
+            double m[2];
+            for (int nr = 0; nr < 2; ++nr) { Engine e; e.prepare (48000, 256); auto s = st; s.format = 4; s.nr = nr != 0; sine (3000, std::pow (10.0, lvl / 20)); run (e, s, L, R, 0, n); m[nr] = mag (L, 3000); }
+            const double d = 20 * std::log10 (m[1] / m[0]);
+            std::printf ("reducteur de bruit a %.0f dBFS : %+.2f dB\n", lvl, d); if (std::abs (d) > 1.0) ++fails;
+        }
+        { Engine e; e.prepare (48000, 256); auto s = st; s.format = 1; sine (200, 0.3); run (e, s, L, R, 0, 24064);
+          s.format = 6; s.tone = 1; s.bias = 0; s.nr = true; run (e, s, L, R, 24064, n);
+          double mx = 0; for (size_t i = 20000; i < n; ++i) mx = std::max (mx, (double) std::abs (L[i] - L[i - 1]));
+          std::printf ("changement de reglages : plus grand saut %.3f\n", mx); if (mx > 0.03) ++fails; }
+    }
     std::printf (fails ? "ECHEC (%d)\n" : "OK\n", fails);
     return fails ? 1 : 0;
 }

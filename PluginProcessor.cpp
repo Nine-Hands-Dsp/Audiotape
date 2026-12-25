@@ -18,7 +18,7 @@ const std::vector<FactoryPreset>& TolanaProcessor::factoryPresets()
         { "Chrome Cassette",              4,  2.0f, 0.50f, 0.50f, 0.50f, 0.22f, 0.22f, 0.35f, 0.10f, 1.0f, 0.0f, true  },
         { "Ferric Mixtape",               5,  3.0f, 0.45f, 0.50f, 0.45f, 0.32f, 0.30f, 0.45f, 0.30f, 1.0f, 0.0f, false },
         { "Lo-Fi Beats",                  5,  5.0f, 0.40f, 0.60f, 0.35f, 0.50f, 0.38f, 0.55f, 0.45f, 1.0f, 0.0f, false },
-        { "Dusty Walkman",                5,  2.0f, 0.55f, 0.45f, 0.40f, 0.68f, 0.58f, 0.60f, 0.65f, 1.0f, 0.0f, false },
+        { "Dusty Pocket Tape",            5,  2.0f, 0.55f, 0.45f, 0.40f, 0.68f, 0.58f, 0.60f, 0.65f, 1.0f, 0.0f, false },
         { "Dictaphone",                   6,  6.0f, 0.40f, 0.50f, 0.40f, 0.45f, 0.50f, 0.65f, 0.55f, 1.0f, 0.0f, false },
         { "Melted Memory",                6,  4.0f, 0.50f, 0.50f, 0.35f, 0.92f, 0.35f, 0.50f, 0.85f, 1.0f, 0.0f, false },
     };
@@ -74,10 +74,10 @@ AudioProcessorValueTreeState::ParameterLayout TolanaProcessor::createLayout()
         AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return valueText (9, v); })));
     StringArray fmts; for (int i = 0; i < tolana::numFormats; ++i) fmts.add (tolana::format (i).longName);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "format", 1 }, "Format", fmts, 1));
-    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "play", 1 }, "Play (bypass when off)", true));
-    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "nr", 1 }, "Noise reduction", false));
-    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "link", 1 }, "Link input / output", true));
-    p.push_back (std::make_unique<AudioParameterInt>  (ParameterID { "midichan", 1 }, "MIDI channel (0 = omni)", 0, 16, 0));
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "play", 1 }, "Play (Bypass When Off)", true));
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "nr", 1 }, "Noise Reduction", false));
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "link", 1 }, "Link Input / Output", true));
+    p.push_back (std::make_unique<AudioParameterInt>  (ParameterID { "midichan", 1 }, "MIDI Channel (0 = Omni)", 0, 16, 0));
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "ccmomentary", 1 }, "Switch CC momentary", false));
     return { p.begin(), p.end() };
 }
@@ -172,6 +172,20 @@ void TolanaProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi
         }
     }
     midi.clear();
+    render (buffer, false);
+}
+
+void TolanaProcessor::processBlockBypassed (AudioBuffer<float>& buffer, MidiBuffer&)
+{
+    ScopedNoDenormals noDenormals;
+    for (int c = getTotalNumInputChannels(); c < getTotalNumOutputChannels(); ++c) buffer.copyFrom (c, 0, buffer, 0, 0, buffer.getNumSamples());
+    render (buffer, true);
+}
+
+void TolanaProcessor::render (AudioBuffer<float>& buffer, bool bypassed)
+{
+    const int n = buffer.getNumSamples();
+    const int outCh = getTotalNumOutputChannels();
 
     tolana::Engine::Settings st;
     st.format = formatIndex();
@@ -185,7 +199,7 @@ void TolanaProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi
     st.hiss = pHiss->load (std::memory_order_relaxed);
     st.age = pAge->load (std::memory_order_relaxed);
     st.mix = pMix->load (std::memory_order_relaxed);
-    st.play = pPlay->load (std::memory_order_relaxed) > 0.5f;
+    st.play = ! bypassed && pPlay->load (std::memory_order_relaxed) > 0.5f;
     st.nr = pNr->load (std::memory_order_relaxed) > 0.5f;
     st.link = pLink->load (std::memory_order_relaxed) > 0.5f;
     st.hold = holdReel.load (std::memory_order_relaxed);
@@ -197,6 +211,7 @@ void TolanaProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi
     vuL.store ((float) engine.vuLevel (0));
     vuR.store ((float) engine.vuLevel (outCh > 1 ? 1 : 0));
     tapeSpeed.store ((float) engine.speedVisual());
+    audioBlocks.fetch_add (1, std::memory_order_relaxed);
 }
 
 //==============================================================================

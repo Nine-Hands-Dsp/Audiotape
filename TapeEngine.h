@@ -3,7 +3,7 @@
 // cassettes (chrome type II, ferrique type I) et microcassette.
 // Chaine (par canal), dans l'ordre physique :
 //   niveau d'enregistrement -> [codeur NR] -> pre-accentuation d'enregistrement
-//   -> hysteresis magnetique de Jiles-Atherton (resolution RK2, suréchantillonnage 2x, comme ChowTape)
+//   -> hysteresis magnetique de Jiles-Atherton (resolution RK2, surechantillonnage 8x jusqu'a 50 kHz, 4x jusqu'a 100 kHz)
 //   -> support : variations de vitesse (wow / flutter, ligne a retard interpolee), decrochages, souffle de bande
 //   -> lecture : desaccentuation, pertes de tete (entrefer / espacement), bosse de tete + creux, coupe-bas
 //   -> [decodeur NR] -> biais (brillance), TONE -> sortie, MIX (chemin sec compense en latence).
@@ -32,19 +32,20 @@ struct Format
     double wow, flutter;   // pleurage / scintillement propres a la machine (fraction de vitesse)
     double flutHz;         // frequence du cabestan
     double headroomDb;     // marge avant saturation (negatif = sature plus tot)
-    bool cassette;         // pour l'affichage (bobines lentes) et le NR
+    bool cassette;         // pour l'affichage (bobines lentes), le NR et l'azimut
+    double crossDb;        // diaphonie entre pistes
 };
 
 inline const Format& format (int i)
 {
     static const Format f[] = {
-        { "30 IPS", "Studio 30 IPS",    30.0,  6000.0,  4.0, 24000.0,  92.0, 1.8, 26.0, -79.0, 0.00025, 0.00025, 15.6,  2.0, false },
-        { "15 IPS", "Studio 15 IPS",    15.0,  3200.0,  6.0, 19500.0,  54.0, 3.0, 20.0, -73.0, 0.00040, 0.00045,  9.8,  0.0, false },
-        { "7½ IPS", "Studio 7½ IPS",     7.5,  1800.0,  8.0, 14500.0,  38.0, 3.2, 17.0, -66.0, 0.00090, 0.00100,  6.2, -1.0, false },
-        { "3¾ IPS", "Home deck 3¾ IPS",  3.75, 1300.0, 10.0,  9500.0,  27.0, 2.6, 16.0, -59.0, 0.00200, 0.00220,  4.1, -2.0, false },
-        { "CHROME", "Cassette chrome",   1.875, 2270.0,  9.0, 14500.0,  72.0, 1.5, 28.0, -57.0, 0.00160, 0.00150, 11.0, -2.0, true  },
-        { "FERRIC", "Cassette ferric",   1.875, 1330.0, 10.0, 11500.0,  66.0, 1.6, 30.0, -53.0, 0.00220, 0.00200, 11.0, -4.0, true  },
-        { "MICRO",  "Microcassette",     0.94, 1000.0, 10.0,  5600.0, 140.0, 1.2, 110.0, -45.0, 0.00500, 0.00450, 19.0, -7.0, true  },
+        { "30 IPS", "Studio 30 IPS",    30.0,  6000.0,  4.0, 32000.0,  92.0, 1.8, 26.0, -79.0, 0.00025, 0.00025, 15.6,  2.0, false, -58.0 },
+        { "15 IPS", "Studio 15 IPS",    15.0,  3200.0,  6.0, 25000.0,  54.0, 3.0, 20.0, -73.0, 0.00040, 0.00045,  9.8,  0.0, false, -55.0 },
+        { "7½ IPS", "Studio 7½ IPS",     7.5,  1800.0,  8.0, 20000.0,  38.0, 3.2, 17.0, -66.0, 0.00090, 0.00100,  6.2, -1.0, false, -50.0 },
+        { "3¾ IPS", "Home deck 3¾ IPS",  3.75, 1300.0, 10.0, 14000.0,  27.0, 2.6, 16.0, -59.0, 0.00200, 0.00220,  4.1, -2.0, false, -45.0 },
+        { "CHROME", "Cassette chrome",   1.875, 2270.0,  9.0, 18500.0,  72.0, 1.5, 28.0, -57.0, 0.00160, 0.00150, 11.0, -2.0, true,  -40.0 },
+        { "FERRIC", "Cassette ferric",   1.875, 1330.0, 10.0, 15500.0,  66.0, 1.6, 30.0, -53.0, 0.00220, 0.00200, 11.0, -4.0, true,  -37.0 },
+        { "MICRO",  "Microcassette",     0.94, 1000.0, 10.0,  5600.0, 140.0, 1.2, 110.0, -45.0, 0.00500, 0.00450, 19.0, -7.0, true,  -30.0 },
     };
     return f[std::clamp (i, 0, 6)];
 }
@@ -124,53 +125,94 @@ struct SlowNoise
     }
 };
 
-//------------------------------------------------------------------------------ suréchantillonnage 2x (demi-bande, phase lineaire)
+//------------------------------------------------------------------------------ surechantillonnage (demi-bandes en cascade, phase lineaire)
+// Un etage 2x a N = 4k+3 coefficients : un sur deux est nul, seuls les impairs (+ le central 0,5) sont calcules.
 class HalfBand
 {
 public:
-    static constexpr int taps = 63, half = (taps - 1) / 2;
-    HalfBand()
+    static constexpr int maxTaps = 95;
+    void design (int n)
     {
+        taps = n; half = (n - 1) / 2; pairs = (half + 1) / 2;
         double sum = 0;
-        for (int i = 0; i < taps; ++i)
+        for (int j = 0; j < pairs; ++j)
         {
-            const int n = i - half;
-            const double sinc = n == 0 ? 0.5 : std::sin (pi * n / 2.0) / (pi * n);
+            const int k = 2 * j + 1, i = half + k;
+            const double sinc = std::sin (pi * k / 2.0) / (pi * k);
             const double w = 0.42 - 0.5 * std::cos (2 * pi * i / (taps - 1)) + 0.08 * std::cos (4 * pi * i / (taps - 1));   // Blackman
-            h[i] = sinc * w; sum += h[i];
+            h[j] = sinc * w; sum += h[j];
         }
-        for (auto& v : h) v /= sum;
+        for (int j = 0; j < pairs; ++j) h[j] *= 0.25 / sum;      // gain continu exactement 1
         reset();
     }
     void reset() { std::fill (std::begin (bu), std::end (bu), 0.0); std::fill (std::begin (bd), std::end (bd), 0.0); pu = pd = 0; }
-    // une entree -> deux sorties a 2 fs
+    // une entree -> deux sorties a la frequence double
     inline void up (double x, double& o0, double& o1)
     {
-        // insertion de zeros : x a l'instant pair, 0 a l'instant impair (gain 2)
         push (bu, pu, 2.0 * x); o0 = conv (bu, pu);
         push (bu, pu, 0.0);     o1 = conv (bu, pu);
     }
-    // deux entrees a 2 fs -> une sortie
     inline double down (double a, double b)
     {
-        push (bd, pd, a);
-        push (bd, pd, b);
+        push (bd, pd, a); push (bd, pd, b);
         return conv (bd, pd);
     }
-    static constexpr int latencyBase = half;    // en echantillons a fs (montee + descente)
+    int delayHigh() const { return 2 * half; }        // montee + descente, en echantillons a la frequence haute
 private:
-    double h[taps];
-    double bu[taps * 2], bd[taps * 2];
-    int pu = 0, pd = 0;
-    static inline void push (double* b, int& p, double v) { p = (p + 1) % taps; b[p] = v; b[p + taps] = v; }
+    double h[(maxTaps + 1) / 4] {};
+    double bu[maxTaps * 2] {}, bd[maxTaps * 2] {};
+    int taps = 3, half = 1, pairs = 1, pu = 0, pd = 0;
+    inline void push (double* b, int& p, double v) const { if (++p == taps) p = 0; b[p] = v; b[p + taps] = v; }
     inline double conv (const double* b, int p) const
     {
-        // b[p] = plus recent ; b[p+1 ... p+taps-1] (via doublement) = plus anciens
-        double s = 0;
-        const double* x = b + p + 1;   // x[0] = le plus ancien
-        for (int i = 0; i < taps; ++i) s += h[i] * x[i];
+        const double* x = b + p + 1;                  // x[0] = le plus ancien
+        double s = 0.5 * x[half];
+        for (int j = 0; j < pairs; ++j) s += h[j] * (x[half - 2 * j - 1] + x[half + 2 * j + 1]);
         return s;
     }
+};
+
+// cascade 2x / 4x / 8x selon la frequence du projet : le traitement non lineaire tourne toujours vers 350-400 kHz
+class Oversampler
+{
+public:
+    static constexpr int maxFactor = 8;
+    void prepare (double fs)
+    {
+        stages = fs <= 50000.0 ? 3 : (fs <= 100000.0 ? 2 : 1);
+        const int n[3] = { 95, 31, 15 };
+        int delayTop = 0;                             // retard total en echantillons a la frequence la plus haute
+        for (int s = 0; s < stages; ++s) { st[s].design (n[s]); delayTop += st[s].delayHigh() << (stages - 1 - s); }
+        const int f = factor();
+        pad = (f - delayTop % f) % f;                 // complete a un nombre entier d'echantillons de base
+        delay = (delayTop + pad) / f;
+        reset();
+    }
+    void reset() { for (auto& s : st) s.reset(); std::fill (std::begin (pd), std::end (pd), 0.0); pp = 0; }
+    int factor() const { return 1 << stages; }
+    int delayBase() const { return delay; }
+    inline void up (double x, double* out)
+    {
+        out[0] = x;
+        for (int s = 0, n = 1; s < stages; ++s, n *= 2)
+        {
+            double t[maxFactor];
+            for (int i = 0; i < n; ++i) st[s].up (out[i], t[2 * i], t[2 * i + 1]);
+            for (int i = 0; i < 2 * n; ++i) out[i] = t[i];
+        }
+    }
+    inline double down (double* v)
+    {
+        if (pad > 0)
+            for (int i = 0; i < factor(); ++i) { const double t = pd[pp]; pd[pp] = v[i]; v[i] = t; if (++pp == pad) pp = 0; }
+        for (int s = stages - 1; s >= 0; --s)
+            for (int i = 0; i < (1 << s); ++i) v[i] = st[s].down (v[2 * i], v[2 * i + 1]);
+        return v[0];
+    }
+private:
+    HalfBand st[3];
+    double pd[maxFactor] {};
+    int stages = 3, pad = 0, pp = 0, delay = 0;
 };
 
 //------------------------------------------------------------------------------ hysteresis de Jiles-Atherton
@@ -251,30 +293,45 @@ public:
     void prepare (double sampleRate, int /*maxBlock*/)
     {
         fs = sampleRate;
-        const int dl = (int) std::ceil (fs * 0.045) + 8;
+        for (auto& ch : chans) ch.os.prepare (fs);
+        const int osDelay = chans[0].os.delayBase();
+        latency = (int) std::lround (baseDelayMs * 0.001 * fs) + osDelay;
+        baseDelay = latency - osDelay;                // nombre entier : aucune perte d'aigus a l'interpolation
+        const int dl = latency + 8;
         const int tl = (int) std::ceil (fs * (0.045 + maxScratchSec)) + 16;
         for (auto& ch : chans)
         {
             ch.line.assign ((size_t) tl, 0.0f);
             ch.dry.assign ((size_t) dl, 0.0);
+            ch.hy.prepare (fs * ch.os.factor());
+        }
+        maxLag = maxScratchSec * fs;
+        kHand = tc (0.006);                                // la bande suit la main en ~6 ms
+        kMotor = tc (0.11);                                // moteur : retour a la vitesse en ~0,35 s
+        kXf = 1.0 / (0.05 * fs);                           // recalage sur le direct : fondu de 50 ms
+        kEnv = tc (0.042); nrAtt = tc (0.005); nrRel = tc (0.05);
+        kCtl = 1.0 - std::exp (-ctlPeriod / (0.02 * fs));
+        hissRate = std::sqrt (fs / 48000.0);               // meme souffle dans la bande audio a toute frequence
+        wowN.set (fs, 0.9); flutN.set (fs, 14.0); scrapeN.set (fs, 90.0); ageN.set (fs, 0.6); crinkleN.set (fs, 25.0); aziN.set (fs, 1.3);
+        calibrate();
+        reset();
+    }
+
+    // vide la memoire de bande et les filtres (arret / saut du transport) ; aucune allocation
+    void reset()
+    {
+        for (auto& ch : chans)
+        {
+            std::fill (ch.line.begin(), ch.line.end(), 0.0f);
+            std::fill (ch.dry.begin(), ch.dry.end(), 0.0);
             ch.wp = ch.dwp = 0;
-            ch.hb.reset(); ch.hy.prepare (2.0 * fs);
-            ch.env = ch.nrEncEnv = ch.nrDecEnv = 0;
+            resetFilters (ch);
             ch.vu = 0;
         }
-        baseDelay = baseDelayMs * 0.001 * fs;
-        maxLag = maxScratchSec * fs;
-        kHand = 1.0 - std::exp (-1.0 / (0.006 * fs));      // la bande suit la main en ~6 ms
-        kMotor = 1.0 - std::exp (-1.0 / (0.11 * fs));      // moteur : retour a la vitesse en ~0,35 s
-        kXf = 1.0 / (0.05 * fs);                            // recalage sur le direct : fondu de 50 ms
         tapeV = 1.0; extraLag = 0.0; xf = -1.0;
-        latency = (int) std::lround (baseDelay) + HalfBand::latencyBase;
-        wowN.set (fs, 0.9); flutN.set (fs, 14.0); scrapeN.set (fs, 90.0); ageN.set (fs, 0.6); crinkleN.set (fs, 25.0);
-        lastFormat = -1; lastBias = lastBump = lastTone = lastAge = -1;
         dly = 0; phaseW = phaseW2 = phaseF = 0;
         dropT = 0; dropLen = 0; dropDepth = 0;
-        playMix = 1.0; first = true;
-        calibrate();
+        ctlCount = 0; playMix = 1.0; fmtFade = 1.0; fmtHold = 0; first = true; dirtyFilters = true;
     }
 
     int latencySamples() const { return latency; }
@@ -285,40 +342,79 @@ public:
 
     void process (float* const* io, int numCh, int n, const Settings& st)
     {
-        updateFilters (st);
-        const auto& F = format (st.format);
-        const double inG  = std::pow (10.0, (st.inputDb + F.headroomDb * -1.0) / 20.0);
-        const double outDb = st.outputDb - (st.link ? st.inputDb : 0.0);
-        const double outG = std::pow (10.0, (outDb + F.headroomDb) / 20.0);     // la marge de la bande ne change pas le niveau petit signal
         const double mix = std::clamp (st.mix, 0.0, 1.0);
-        if (first) { gIn = inG; gOut = outG; gMix = mix; first = false; }
+        const double ageT = std::clamp (st.age, 0.0, 1.0);
+        const int wanted = std::clamp (st.format, 0, numFormats - 1);
+        if (first)
+        {
+            fmt = wanted; sBias = st.bias; sBump = st.bump; sTone = st.tone; sAge = ageT; nrMix = st.nr ? 1.0 : 0.0;
+            dirtyFilters = true;
+        }
 
-        // vitesses : pleurage + scintillement (machine + reglages + usure)
-        const double age = std::clamp (st.age, 0.0, 1.0);
-        const double wowDev = F.wow * st.machineWF + 0.022 * st.wow * st.wow + 0.004 * age;
-        const double flutDev = F.flutter * st.machineWF + 0.0075 * st.flutter * st.flutter + 0.0025 * age;
-        const double wowHz = 0.55 + 0.25 * st.wow;
-        const double hissAmp = st.hiss <= 0.0005 ? 0.0
-            : std::pow (10.0, (F.hissDb + 4.0 * age) / 20.0) * std::pow (st.hiss / 0.5, 2.0) * hissCal;
-        const double dropRate = 3.0 * age * age;           // decrochages par seconde
-        const double ageWobble = 0.09 * age;
         const double ts = 1.0 / fs;
         const double leak = 1.0 - 2 * pi * 0.04 / fs;     // l'ecart de retard revient doucement au centre
         const double playTarget = st.play ? 1.0 : 0.0;
-        const double kSmooth = 1.0 - std::exp (-1.0 / (0.02 * fs));
-        const double kPlay = 1.0 - std::exp (-1.0 / (0.03 * fs));
-        const double vuK = 1.0 - std::exp (-1.0 / (0.3 * fs / 2.2));   // VU : 300 ms pour 99 %
+        const double kSmooth = tc (0.02);
+        const double kPlay = tc (0.03);
+        const double fadeOut = 1.0 / (0.012 * fs), fadeIn = 1.0 / (0.025 * fs);
+        const double vuK = tc (0.3 / 2.2);                 // VU : 300 ms pour 99 %
         const int nc = std::min (2, numCh);
+
+        const Format* F = &format (fmt);
+        double inG = 1, outG = 1, wowDev = 0, flutDev = 0, hissAmp = 0, dropRate = 0, ageWobble = 0, cross = 0, wowHz = 0.55;
+        bool refresh = true;
 
         for (int i = 0; i < n; ++i)
         {
+            // ---- changement de machine / de bande : court silence de la bande, comme sur la vraie machine
+            if (wanted != fmt)
+            {
+                fmtFade -= fadeOut;
+                if (fmtFade <= 0.0)
+                {
+                    fmtFade = 0.0; fmt = wanted; F = &format (fmt);
+                    for (auto& ch : chans) resetFilters (ch);
+                    dirtyFilters = true; refresh = true;
+                    fmtHold = latency;                      // laisse passer la bande enregistree avec l'ancien reglage
+                }
+            }
+            else if (fmtHold > 0) --fmtHold;
+            else if (fmtFade < 1.0) fmtFade = std::min (1.0, fmtFade + fadeIn);
+
+            // ---- reglages lents : lisses et recalcules tous les 32 echantillons (aucun clic en automation)
+            if (--ctlCount <= 0)
+            {
+                ctlCount = ctlPeriod; refresh = true;
+                auto glide = [this] (double& v, double t) { if (std::abs (t - v) < 2.0e-4) { if (v != t) { v = t; dirtyFilters = true; } return; } v += (t - v) * kCtl; dirtyFilters = true; };
+                glide (sBias, st.bias); glide (sBump, st.bump); glide (sTone, st.tone); glide (sAge, ageT);
+            }
+            if (refresh)
+            {
+                refresh = false;
+                if (dirtyFilters) { dirtyFilters = false; updateFilters(); }
+                const double age = sAge;
+                inG  = std::pow (10.0, (st.inputDb - F->headroomDb) / 20.0);
+                const double outDb = st.outputDb - (st.link ? st.inputDb : 0.0);
+                outG = std::pow (10.0, (outDb + F->headroomDb) / 20.0);     // la marge de la bande ne change pas le niveau petit signal
+                wowDev = F->wow * st.machineWF + 0.022 * st.wow * st.wow + 0.004 * age;
+                flutDev = F->flutter * st.machineWF + 0.0075 * st.flutter * st.flutter + 0.0025 * age;
+                wowHz = 0.55 + 0.25 * st.wow;
+                hissAmp = st.hiss <= 0.0005 ? 0.0
+                    : std::pow (10.0, (F->hissDb + 4.0 * age) / 20.0) * std::pow (st.hiss / 0.5, 2.0) * hissRate;
+                dropRate = 3.0 * age * age;                 // decrochages par seconde
+                ageWobble = 0.09 * age;
+                cross = std::pow (10.0, F->crossDb / 20.0);
+            }
+            if (first) { gIn = inG; gOut = outG; gMix = mix; first = false; }
+
             gIn += (inG - gIn) * kSmooth; gOut += (outG - gOut) * kSmooth; gMix += (mix - gMix) * kSmooth;
             playMix += (playTarget - playMix) * kPlay;
+            nrMix += ((st.nr ? 1.0 : 0.0) - nrMix) * kSmooth;
 
             // ---- vitesse de la bande (meme support pour les deux pistes)
             phaseW += wowHz * ts; if (phaseW >= 1) phaseW -= 1;
             phaseW2 += wowHz * 1.73 * ts; if (phaseW2 >= 1) phaseW2 -= 1;
-            phaseF += F.flutHz * ts; if (phaseF >= 1) phaseF -= 1;
+            phaseF += F->flutHz * ts; if (phaseF >= 1) phaseF -= 1;
             const double s = wowDev * (0.62 * std::sin (2 * pi * phaseW) + 0.22 * std::sin (2 * pi * phaseW2) + 0.55 * wowN.next (rng))
                            + flutDev * (0.55 * std::sin (2 * pi * phaseF) + 0.45 * flutN.next (rng) + 0.12 * scrapeN.next (rng));
             dly = dly * leak - s;          // retard (en echantillons) = - integrale de l'ecart de vitesse
@@ -336,6 +432,9 @@ public:
             const double headGain = std::min (1.5, std::pow (std::abs (tapeV), 0.6));   // tension de lecture ~ vitesse de la bande
             const double xa = xf >= 0.0 ? std::sin (0.5 * pi * xf) : 0.0, xb = xf >= 0.0 ? std::cos (0.5 * pi * xf) : 1.0;
 
+            // azimut : sur une cassette usee, la piste droite arrive avec un tres leger retard qui flotte
+            const double azi = F->cassette ? sAge * (2.2 + 1.2 * std::clamp (aziN.next (rng), -1.5, 1.5)) * fs / 48000.0 : 0.0;
+
             // ---- decrochages (usure) : creux de niveau + perte d'aigus, meme support pour les deux pistes
             double drop = 0.0;
             if (dropLen > 0)
@@ -348,10 +447,11 @@ public:
             {
                 dropLen = fs * (0.03 + 0.22 * rng.unit01());
                 dropT = 0;
-                dropDepth = (0.35 + 0.6 * rng.unit01()) * (0.4 + 0.6 * age);
+                dropDepth = (0.35 + 0.6 * rng.unit01()) * (0.4 + 0.6 * sAge);
             }
-            const double wob = 1.0 + ageWobble * ageN.next (rng) * 0.35 + 0.02 * age * crinkleN.next (rng);
+            const double wob = 1.0 + ageWobble * ageN.next (rng) * 0.35 + 0.02 * sAge * crinkleN.next (rng);
 
+            double wet[2] {}, dryOut[2] {};
             for (int c = 0; c < nc; ++c)
             {
                 auto& ch = chans[(size_t) c];
@@ -360,23 +460,29 @@ public:
                 ch.dry[(size_t) ch.dwp] = x;
                 const int L = (int) ch.dry.size();
                 int ri = ch.dwp - latency; if (ri < 0) ri += L;
-                const double dryOut = ch.dry[(size_t) ri];
+                dryOut[c] = ch.dry[(size_t) ri];
                 ch.dwp = (ch.dwp + 1) % L;
 
-                // ---- enregistrement
-                double v = x * gIn;
-                if (st.nr) v = nrEncode (ch, v);
-                v = ch.preEmph.process (v);
-                double o0, o1;
-                ch.hb.up (v, o0, o1);
-                o0 = ch.hy.process (o0 * hScale) * makeup;
-                o1 = ch.hy.process (o1 * hScale) * makeup;
-                v = ch.hb.down (o0, o1);
+                // ---- enregistrement (tout le non lineaire et l'egalisation tournent en surechantillonne)
+                const double v0 = nrEncode (ch, x * gIn);
+                double o[Oversampler::maxFactor];
+                ch.os.up (v0, o);
+                for (int k = 0, f = ch.os.factor(); k < f; ++k)
+                {
+                    double u = ch.preEmph.process (o[k]);
+                    u = ch.hy.process (u * hScale) * makeup;
+                    u = ch.deEmph.process (u);
+                    u = ch.loss1.process (u);
+                    if (fmt == numFormats - 1) u = ch.loss2.process (u);    // microcassette : bande passante tres etroite
+                    o[k] = u;
+                }
+                double v = ch.os.down (o);
 
                 // ---- support : pleurage / scintillement (ligne a retard, interpolation de Lagrange d'ordre 3)
                 ch.line[(size_t) ch.wp] = (float) v;
-                v = readLine (ch, readDelay) * xb;
-                if (xf >= 0.0) v += readLine (ch, liveDelay) * xa;
+                const double off = c == 1 ? azi : 0.0;
+                v = readLine (ch, readDelay + off) * xb;
+                if (xf >= 0.0) v += readLine (ch, liveDelay + off) * xa;
                 v *= headGain;
                 ch.wp = (ch.wp + 1) % (int) ch.line.size();
 
@@ -389,30 +495,36 @@ public:
                 else ch.dropLp.process (v);
                 v *= wob;
 
-                // souffle de bande (apparait sur le support, avant l'egalisation de lecture), un peu module par le signal
-                ch.env += (std::abs (v) - ch.env) * 0.0005;
+                // souffle de bande (lu par la meme tete : meme egalisation), un peu module par le signal
+                ch.env += (std::abs (v) - ch.env) * kEnv;
                 if (hissAmp > 0)
                 {
-                    const double w = ch.hissHp.process (rngs[(size_t) c].gauss());
-                    v += w * hissAmp * (1.0 + 1.5 * std::min (1.0, ch.env * 3.0));
+                    double w = ch.hissHp.process (rngs[(size_t) c].gauss()) * hissAmp * (1.0 + 1.5 * std::min (1.0, ch.env * 3.0));
+                    w = ch.hissLoss.process (ch.hissDe.process (w));
+                    v += w;
                 }
 
                 // ---- lecture
-                v = ch.deEmph.process (v);
-                v = ch.loss1.process (v);
-                v = ch.loss2.process (v);
                 v = ch.bump.process (v);
                 v = ch.dip.process (v);
                 v = ch.hp.process (v);
-                if (st.nr) v = nrDecode (ch, v);
+                v = nrDecode (ch, v);
                 v = ch.biasShelf.process (v);
                 v = ch.toneShelf.process (v);
-                v = ch.dc.process (v);
-                v *= gOut;
-
-                double out = v * gMix + dryOut * (1.0 - gMix);
-                out = out * playMix + dryOut * (1.0 - playMix);
-                if (! std::isfinite (out)) { out = 0.0; resetChannel (ch); }
+                wet[c] = ch.dc.process (v);
+            }
+            if (nc == 2)
+            {
+                const double l = wet[0];
+                wet[0] += cross * wet[1];
+                wet[1] += cross * l;
+            }
+            for (int c = 0; c < nc; ++c)
+            {
+                auto& ch = chans[(size_t) c];
+                double out = wet[c] * gOut * fmtFade * gMix + dryOut[c] * (1.0 - gMix);
+                out = out * playMix + dryOut[c] * (1.0 - playMix);
+                if (! std::isfinite (out)) { out = 0.0; std::fill (ch.line.begin(), ch.line.end(), 0.0f); resetFilters (ch); dirtyFilters = true; }
                 // VU (apres le gain de sortie, sur le signal entendu)
                 ch.vu += (std::abs (out) * 1.11 - ch.vu) * vuK;
                 io[c][i] = (float) out;
@@ -426,21 +538,23 @@ private:
         std::vector<float> line;
         std::vector<double> dry;
         int wp = 0, dwp = 0;
-        HalfBand hb;
+        Oversampler os;
         Hysteresis hy;
-        Biquad preEmph, deEmph, loss1, loss2, bump, dip, hp, biasShelf, toneShelf, dc, hissHp, dropLp;
-        Biquad nrEncHf, nrDecHf, nrEncSh, nrDecSh;
+        Biquad preEmph, deEmph, loss1, loss2, bump, dip, hp, biasShelf, toneShelf, dc, hissHp, hissDe, hissLoss, dropLp;
+        Biquad nrEncHf, nrDecHf;
         double env = 0, nrEncEnv = 0, nrDecEnv = 0, vu = 0;
     };
 
-    void resetChannel (Chan& ch)
+    static void resetFilters (Chan& ch)
     {
-        ch.hy.reset(); ch.hb.reset();
+        ch.hy.reset(); ch.os.reset();
         for (auto* b : { &ch.preEmph, &ch.deEmph, &ch.loss1, &ch.loss2, &ch.bump, &ch.dip, &ch.hp, &ch.biasShelf,
-                         &ch.toneShelf, &ch.dc, &ch.hissHp, &ch.dropLp, &ch.nrEncHf, &ch.nrDecHf })
+                         &ch.toneShelf, &ch.dc, &ch.hissHp, &ch.hissDe, &ch.hissLoss, &ch.dropLp, &ch.nrEncHf, &ch.nrDecHf })
             b->reset();
-        std::fill (ch.line.begin(), ch.line.end(), 0.0f);
+        ch.env = ch.nrEncEnv = ch.nrDecEnv = 0;
     }
+
+    double tc (double seconds) const { return 1.0 - std::exp (-1.0 / (seconds * fs)); }
 
     // lecture interpolee (Lagrange d'ordre 3) a « delay » echantillons derriere l'ecriture
     static inline double readLine (const Chan& ch, double delay)
@@ -454,47 +568,53 @@ private:
         return y1 + fr * (0.5 * (y2 - y0) + fr * ((y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3) + fr * (0.5 * (y3 - y0) + 1.5 * (y1 - y2))));
     }
 
-    // Reduction de bruit facon Dolby B : plateau aigu glissant, +10 dB a bas niveau a l'enregistrement,
-    // l'inverse a la lecture (le souffle est abaisse ; l'usure et les pertes de la bande font « respirer » le decodage)
+    // Reduction de bruit a compandeur (type B) : plateau aigu glissant, jusqu'a +10 dB a bas niveau a l'enregistrement.
+    // Le decodeur resout exactement l'equation inverse du codeur : a bande parfaite, le son ressort intact ;
+    // seuls les defauts de la bande (pertes, saturation, decrochages) le font « respirer », comme en vrai.
+    // +10 dB sous -42 dBFS, puis compression 2:1 jusqu'a 0 dB a -22 dBFS. Le niveau code monte toujours avec l'entree
+    // (loi monotone) : le decodeur n'a donc qu'une seule solution et suit le codeur a tous les niveaux.
+    static double nrGain (double env) { return env <= 0.008 ? 3.1623 : (env >= 0.08 ? 1.0 : std::sqrt (0.08 / env)); }
     inline double nrEncode (Chan& ch, double v)
     {
+        const double g = 1.0 + nrMix * (nrGain (ch.nrEncEnv) - 1.0);
         const double hf = ch.nrEncHf.process (v);
         ch.nrEncEnv += (std::abs (hf) - ch.nrEncEnv) * (std::abs (hf) > ch.nrEncEnv ? nrAtt : nrRel);
-        const double g = 1.0 + 2.16 * std::clamp (1.0 - ch.nrEncEnv / 0.06, 0.0, 1.0);    // jusqu'a +10 dB
         return v + hf * (g - 1.0);
     }
-    inline double nrDecode (Chan& ch, double v)
+    inline double nrDecode (Chan& ch, double x)
     {
-        const double hf = ch.nrDecHf.process (v);
-        ch.nrDecEnv += (std::abs (hf) / 2.0 - ch.nrDecEnv) * (std::abs (hf) / 2.0 > ch.nrDecEnv ? nrAtt : nrRel);
-        const double g = 1.0 + 2.16 * std::clamp (1.0 - ch.nrDecEnv / 0.06, 0.0, 1.0);
-        return v - hf * (1.0 - 1.0 / g);
+        const double g = 1.0 + nrMix * (nrGain (ch.nrDecEnv) - 1.0);
+        const double y = (x - (g - 1.0) * ch.nrDecHf.z1) / (1.0 + (g - 1.0) * ch.nrDecHf.b0);
+        const double hf = ch.nrDecHf.process (y);
+        ch.nrDecEnv += (std::abs (hf) - ch.nrDecEnv) * (std::abs (hf) > ch.nrDecEnv ? nrAtt : nrRel);
+        return y;
     }
 
-    void updateFilters (const Settings& st)
+    void updateFilters()
     {
-        const double age = std::clamp (st.age, 0.0, 1.0);
-        if (st.format == lastFormat && st.bias == lastBias && st.bump == lastBump && st.tone == lastTone && age == lastAge) return;
-        lastFormat = st.format; lastBias = st.bias; lastBump = st.bump; lastTone = st.tone; lastAge = age;
-        const auto& F = format (st.format);
+        const auto& F = format (fmt);
+        const double age = sAge;
         // biais : sous-polarise (gauche) = plus brillant et plus de distorsion ; sur-polarise (droite) = plus sombre, plus propre
-        const double b = std::clamp (st.bias, 0.0, 1.0);
+        const double b = std::clamp (sBias, 0.0, 1.0);
         const double width = 0.30 + 0.55 * b;
         const double drive = 0.35 + 0.25 * (1.0 - b);
         const double lossFc = F.lossFc * (1.0 - 0.55 * age) * (0.85 + 0.3 * (1.0 - b));
-        const double bumpK = 2.0 * std::clamp (st.bump, 0.0, 1.0);
+        const double bumpK = 2.0 * std::clamp (sBump, 0.0, 1.0);
         for (auto& ch : chans)
         {
+            const double ofs = fs * ch.os.factor();
             ch.hy.setParams (drive, width);
-            ch.preEmph.highShelf (fs, F.emphFc, F.emphDb, 0.7);
-            ch.deEmph.highShelf (fs, F.emphFc, -F.emphDb, 0.7);
-            ch.loss1.lowpass (fs, lossFc, 0.62);
-            ch.loss2.lowpass (fs, std::min (fs * 0.45, lossFc * 1.6), 0.55);
+            ch.preEmph.highShelf (ofs, F.emphFc, F.emphDb, 0.7);
+            ch.deEmph.highShelf (ofs, F.emphFc, -F.emphDb, 0.7);
+            ch.loss1.lowpass (ofs, lossFc, 0.62);
+            ch.loss2.lowpass (ofs, lossFc * 1.6, 0.55);
+            ch.hissDe.highShelf (fs, F.emphFc, -F.emphDb, 0.7);
+            ch.hissLoss.lowpass (fs, lossFc, 0.62);
             ch.bump.peak (fs, F.bumpF, 1.1, F.bumpDb * bumpK);
             ch.dip.peak (fs, F.bumpF * 2.1, 1.3, -0.45 * F.bumpDb * bumpK);
             ch.hp.highpass (fs, F.hpF, 0.62);
             ch.biasShelf.highShelf (fs, 6500.0, (0.5 - b) * 5.0, 0.7);
-            ch.toneShelf.highShelf (fs, 2600.0, (std::clamp (st.tone, 0.0, 1.0) - 0.5) * 14.0, 0.6);
+            ch.toneShelf.highShelf (fs, 2600.0, (std::clamp (sTone, 0.0, 1.0) - 0.5) * 14.0, 0.6);
             ch.dc.highpass (fs, 8.0, 0.7071);
             ch.hissHp.highpass (fs, 250.0, 0.6);
             ch.dropLp.lowpass (fs, 1600.0, 0.6);
@@ -502,7 +622,7 @@ private:
             ch.nrDecHf.highpass (fs, 1500.0, 0.6);
         }
         // compensation de gain de l'hysteresis (gain petit signal = 1) pour ce biais
-        makeup = interpMakeup (width, drive);
+        makeup = interpMakeup (width);
     }
 
     // mesure du gain petit signal de l'hysteresis sur une grille de reglages (fait une fois dans prepare)
@@ -512,20 +632,20 @@ private:
         {
             const double b = (double) i / (calN - 1);
             const double width = 0.30 + 0.55 * b, drive = 0.35 + 0.25 * (1.0 - b);
-            Hysteresis h; h.prepare (96000.0); h.setParams (drive, width);
+            Hysteresis h; h.prepare (fs * chans[0].os.factor()); h.setParams (drive, width);
             double sIn = 0, sOut = 0;
-            for (int t = 0; t < 9600; ++t)
+            const double cr = fs * chans[0].os.factor();
+            const int len = (int) (cr * 0.1);
+            for (int t = 0; t < len; ++t)
             {
-                const double xin = 0.05 * std::sin (2 * pi * 500.0 * t / 96000.0);
+                const double xin = 0.05 * std::sin (2 * pi * 500.0 * t / cr);
                 const double y = h.process (xin * hScale);
-                if (t > 4800) { sIn += xin * xin; sOut += y * y; }
+                if (t >= len / 2) { sIn += xin * xin; sOut += y * y; }
             }
-            calWidth[i] = width; calGain[i] = std::sqrt (sIn / std::max (1e-12, sOut));
+            calGain[i] = std::sqrt (sIn / std::max (1e-12, sOut));
         }
-        // souffle : etalonnage de la chaine de lecture (le souffle passe par la desaccentuation et les pertes)
-        hissCal = 1.0;
     }
-    double interpMakeup (double width, double) const
+    double interpMakeup (double width) const
     {
         const double t = std::clamp ((width - 0.30) / 0.55, 0.0, 1.0) * (calN - 1);
         const int i = std::min (calN - 2, (int) t); const double f = t - i;
@@ -533,22 +653,24 @@ private:
     }
 
     static constexpr int calN = 9;
-    double calWidth[calN] {}, calGain[calN] {};
+    static constexpr int ctlPeriod = 32;
+    double calGain[calN] {};
     static constexpr double hScale = 0.85;           // niveau d'entree -> champ H (0 dBFS ~ saturation douce)
-    double makeup = 1.0, hissCal = 1.0;
+    double makeup = 1.0, hissRate = 1.0;
     double fs = 48000.0, baseDelay = 576.0;
     int latency = 0;
     Chan chans[2];
     Rng rng { 7 };
     Rng rngs[2] { Rng (11), Rng (23) };
-    SlowNoise wowN, flutN, scrapeN, ageN, crinkleN;
+    SlowNoise wowN, flutN, scrapeN, ageN, crinkleN, aziN;
     double maxLag = 384000.0, tapeV = 1.0, extraLag = 0.0, xf = -1.0, kHand = 0.003, kMotor = 0.0002, kXf = 0.0005;
     double dly = 0, phaseW = 0, phaseW2 = 0, phaseF = 0, speedNow = 1.0;
     double dropT = 0, dropLen = 0, dropDepth = 0;
     double gIn = 1, gOut = 1, gMix = 1, playMix = 1;
     bool first = true;
-    int lastFormat = -1;
-    double lastBias = -1, lastBump = -1, lastTone = -1, lastAge = -1;
-    static constexpr double nrAtt = 0.004, nrRel = 0.0004;
+    int fmt = 1, fmtHold = 0, ctlCount = 0;
+    bool dirtyFilters = true;
+    double sBias = 0.5, sBump = 0.5, sTone = 0.5, sAge = 0, nrMix = 0, fmtFade = 1.0;
+    double kEnv = 0.0005, kCtl = 0.03, nrAtt = 0.004, nrRel = 0.0004;
 };
 } // namespace tolana

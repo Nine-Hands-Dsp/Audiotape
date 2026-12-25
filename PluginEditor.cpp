@@ -444,10 +444,11 @@ void TolanaEditor::timerCallback()
     ease (led[0], play ? 1.0f : 0.0f);
     ease (led[1], proc.rawValue ("nr") > 0.5f ? 1.0f : 0.0f);
     ease (led[2], proc.rawValue ("link") > 0.5f ? 1.0f : 0.0f);
+    if (const auto blocks = proc.audioBlocks.load (std::memory_order_relaxed); blocks != lastAudioBlocks) { lastAudioBlocks = blocks; audioSeenMs = now; }
     for (int c = 0; c < 2; ++c)
     {
         // equipage mobile du VU : 0 VU = -18 dBFS RMS ; ressort amorti (montee ~300 ms, leger depassement)
-        const float lv = c == 0 ? proc.vuL.load() : proc.vuR.load();
+        const float lv = now - audioSeenMs > 400.0 ? 0.0f : (c == 0 ? proc.vuL.load() : proc.vuR.load());
         const float target = vuAngleDeg (play ? 20.0f * std::log10 (jmax (1.0e-6f, lv)) + 18.0f : -40.0f);
         const float dt = 1.0f / 30.0f;
         needleV[c] += ((target - needle[c]) * 110.0f - needleV[c] * 17.0f) * dt;
@@ -732,7 +733,7 @@ void TolanaEditor::stepPreset (int delta)
 
 void TolanaEditor::askUserPresetName (int slot)
 {
-    nameDialog = std::make_unique<AlertWindow> ("Save user preset " + String (slot), "Preset name:", MessageBoxIconType::NoIcon, this);
+    nameDialog = std::make_unique<AlertWindow> ("Save User Preset " + String (slot), "Preset Name:", MessageBoxIconType::NoIcon, this);
     nameDialog->addTextEditor ("name", proc.presetName.isNotEmpty() ? proc.presetName : "User " + String (slot));
     if (auto* te = nameDialog->getTextEditor ("name")) te->setLookAndFeel (&menuLnf);   // clic droit : menu standard du plugin
     nameDialog->addButton ("Save", 1, KeyPress (KeyPress::returnKey));
@@ -755,7 +756,7 @@ void TolanaEditor::showPresetMenu()
     PopupMenu m;
     m.setLookAndFeel (&menuLnf);
     NineHandsMenu::addHeader (m, menuLnf.f, NineHandsMenu::icoPreset, menuAccent, "Presets", presetLine());
-    m.addSectionHeader ("Factory presets");
+    m.addSectionHeader ("Factory Presets");
     const auto& fp = TolanaProcessor::factoryPresets();
     for (int i = 0; i < (int) fp.size(); ++i)
         m.addItem (100 + i, String (i + 1) + ". " + String::fromUTF8 (fp[(size_t) i].name), true, proc.presetName == String::fromUTF8 (fp[(size_t) i].name));
@@ -767,8 +768,8 @@ void TolanaEditor::showPresetMenu()
         load.addItem (200 + s, "User " + String (s) + (n.isNotEmpty() ? "  " + n : String ("  (empty)")), n.isNotEmpty());
         save.addItem (300 + s, "User " + String (s) + (n.isNotEmpty() ? "  " + n + "  (overwrite)" : String()));
     }
-    m.addSubMenu ("Load user preset", load);
-    m.addSubMenu ("Save user preset", save);
+    m.addSubMenu ("Load User Preset", load);
+    m.addSubMenu ("Save User Preset", save);
     const auto area = layout::pill.transformedBy (AffineTransform::scale (k())).getSmallestIntegerContainer();
     m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (area)),
         [safe = Component::SafePointer<TolanaEditor> (this)] (int r)
@@ -802,7 +803,7 @@ PopupMenu TolanaEditor::buildContextMenu (int learnIdx)
         addHeader (menu, menuLnf.f, ico, menuAccent, name, "MIDI: " + ccText (learnIdx));
         menu.addItem (1000 + learnIdx, "MIDI Learn: " + name, true, lt == learnIdx);
         menu.addItem (1100 + learnIdx, "Clear MIDI: " + name, proc.ccMap[learnIdx].load() >= 0);
-        menu.addItem (1200, "Cancel MIDI learn", lt >= 0);
+        menu.addItem (1200, "Cancel MIDI Learn", lt >= 0);
         return menu;
     }
 
@@ -812,7 +813,7 @@ PopupMenu TolanaEditor::buildContextMenu (int learnIdx)
     for (int i = 0; i < (int) fp.size(); ++i)
         NineHandsMenu::addItem (factory, 100 + i, String (i + 1) + ". " + String::fromUTF8 (fp[(size_t) i].name), NineHandsMenu::icoDot, true,
                                 proc.presetName == String::fromUTF8 (fp[(size_t) i].name));
-    menu.addSubMenu ("Factory presets", factory);
+    menu.addSubMenu ("Factory Presets", factory);
     PopupMenu load, save;
     for (int s = 1; s <= 9; ++s)
     {
@@ -820,8 +821,8 @@ PopupMenu TolanaEditor::buildContextMenu (int learnIdx)
         load.addItem (200 + s, "User " + String (s) + (n.isNotEmpty() ? " : " + n : String ("  (empty)")), n.isNotEmpty());
         save.addItem (300 + s, "User " + String (s) + (n.isNotEmpty() ? " : " + n + "  (overwrite)" : String()));
     }
-    menu.addSubMenu ("Load user preset", load);
-    menu.addSubMenu ("Save user preset", save);
+    menu.addSubMenu ("Load User Preset", load);
+    menu.addSubMenu ("Save User Preset", save);
     menu.addSeparator();
 
     PopupMenu midi;
@@ -830,8 +831,8 @@ PopupMenu TolanaEditor::buildContextMenu (int learnIdx)
         NineHandsMenu::addItem (midi, 1000 + i, "Learn: " + String (TolanaProcessor::control (i).name) + " (" + ccText (i) + ")",
                                 i >= 11 ? NineHandsMenu::icoSwitch : NineHandsMenu::icoMidi, true, lt == i);
     midi.addSeparator();
-    midi.addItem (1200, "Cancel MIDI learn", lt >= 0);
-    midi.addItem (1201, "Clear all MIDI assignments");
+    midi.addItem (1200, "Cancel MIDI Learn", lt >= 0);
+    midi.addItem (1201, "Clear All MIDI Assignments");
     midi.addSeparator();
     NineHandsWindow::addMidiFootswitchMode (midi, proc.rawValue ("ccmomentary") < 0.5f);
     midi.addSeparator();
@@ -841,8 +842,8 @@ PopupMenu TolanaEditor::buildContextMenu (int learnIdx)
 
     const char* names[numSizes] = { "60 %", "75 %", "100 %" };
     const int heights[numSizes] = { sizeHeight (0), sizeHeight (1), sizeHeight (2) };
-    menu.addSubMenu ("Plugin size", NineHandsWindow::sizeMenu (JucePlugin_Name, numSizes, names, heights, getHeight()));
-    menu.addSubMenu ("Glow intensity", NineHandsWindow::glowMenu (roundToInt (glow * 100.0f)));
+    menu.addSubMenu ("Plugin Size", NineHandsWindow::sizeMenu (JucePlugin_Name, numSizes, names, heights, getHeight()));
+    menu.addSubMenu ("Glow Intensity", NineHandsWindow::glowMenu (roundToInt (glow * 100.0f)));
     return menu;
 }
 

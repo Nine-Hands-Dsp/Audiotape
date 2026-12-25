@@ -1,5 +1,18 @@
 # Tolana - historique des modifications
 
+## 1.1.0 (25 déc. 2026)
+- Aigus forts nettement plus propres : les notes parasites (repliement) disparaissent.
+- Même son à toutes les fréquences d'échantillonnage (souffle et aigus).
+- Aigus plus ouverts sur 7½ IPS, 3¾ IPS, Chrome et Ferric, et légèrement sur 30 et 15 IPS.
+- Réducteur de bruit (NR) transparent : il baisse le souffle sans changer l'équilibre du son.
+- Plus de clics au changement de format, de TONE, de BIAS ou de NR.
+- Légère diaphonie entre gauche et droite selon la machine ; sur les cassettes, AGE décale un peu la piste droite.
+- Contournement par le DAW sans décalage temporel ; la mémoire de bande se vide à l'arrêt du transport quand le DAW le demande.
+- Les aiguilles des VU retombent quand l'audio s'arrête.
+- Noms des réglages et des menus avec une majuscule à chaque mot.
+- Un preset porte un nouveau nom : « Dusty Pocket Tape ».
+- Le moteur demande un peu plus de processeur.
+
 ## 1.0.3 (20 déc. 2026)
 - Nom de fabricant « Nine Hands DSP » au lieu de « NINE HANDS | DSP » : REAPER range désormais le plugin dans le dossier « Nine Hands DSP » (il coupait l'ancien nom au « | » et affichait « NINE HANDS »). Les projets existants retrouvent le plugin normalement.
 

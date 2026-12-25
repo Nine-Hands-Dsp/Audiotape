@@ -118,13 +118,13 @@ def table(rows, widths, header=True):
 
 # ---------- donnees (identiques au code livre : TapeEngine.h, PluginProcessor.cpp) ----------
 # format : nom, machine, pre-accentuation, pertes, bosse, coupe-bas, souffle, pleurage/scint.
-FORMATS = [("30 IPS", "Magnétophone de studio, 76 cm/s", "+4 dB @ 6 kHz", "24 kHz", "92 Hz, +1,8 dB", "26 Hz", "−79 dBFS", "0,025 % / 0,025 %"),
-           ("15 IPS", "Magnétophone de studio, 38 cm/s", "+6 dB @ 3,2 kHz", "19,5 kHz", "54 Hz, +3 dB", "20 Hz", "−73 dBFS", "0,04 % / 0,045 %"),
-           ("7½ IPS", "Studio / semi-pro, 19 cm/s", "+8 dB @ 1,8 kHz", "14,5 kHz", "38 Hz, +3,2 dB", "17 Hz", "−66 dBFS", "0,09 % / 0,10 %"),
-           ("3¾ IPS", "Magnétophone domestique, 9,5 cm/s", "+10 dB @ 1,3 kHz", "9,5 kHz", "27 Hz, +2,6 dB", "16 Hz", "−59 dBFS", "0,20 % / 0,22 %"),
-           ("CHROME", "Cassette type II (70 µs), 4,76 cm/s", "+9 dB @ 2,3 kHz", "14,5 kHz", "72 Hz, +1,5 dB", "28 Hz", "−57 dBFS", "0,16 % / 0,15 %"),
-           ("FERRIC", "Cassette type I (120 µs), 4,76 cm/s", "+10 dB @ 1,3 kHz", "11,5 kHz", "66 Hz, +1,6 dB", "30 Hz", "−53 dBFS", "0,22 % / 0,20 %"),
-           ("MICRO", "Microcassette (dictaphone), 2,4 cm/s", "+10 dB @ 1 kHz", "5,6 kHz", "140 Hz, +1,2 dB", "110 Hz", "−45 dBFS", "0,50 % / 0,45 %")]
+FORMATS = [("30 IPS", "Magnétophone de studio, 76 cm/s", "+4 dB @ 6 kHz", "au-delà de 20 kHz", "92 Hz, +1,8 dB", "26 Hz", "−79 dBFS", "0,025 % / 0,025 %"),
+           ("15 IPS", "Magnétophone de studio, 38 cm/s", "+6 dB @ 3,2 kHz", "au-delà de 20 kHz", "54 Hz, +3 dB", "20 Hz", "−73 dBFS", "0,04 % / 0,045 %"),
+           ("7½ IPS", "Studio / semi-pro, 19 cm/s", "+8 dB @ 1,8 kHz", "17 kHz", "38 Hz, +3,2 dB", "17 Hz", "−66 dBFS", "0,09 % / 0,10 %"),
+           ("3¾ IPS", "Magnétophone domestique, 9,5 cm/s", "+10 dB @ 1,3 kHz", "12 kHz", "27 Hz, +2,6 dB", "16 Hz", "−59 dBFS", "0,20 % / 0,22 %"),
+           ("CHROME", "Cassette type II (70 µs), 4,76 cm/s", "+9 dB @ 2,3 kHz", "16 kHz", "72 Hz, +1,5 dB", "28 Hz", "−57 dBFS", "0,16 % / 0,15 %"),
+           ("FERRIC", "Cassette type I (120 µs), 4,76 cm/s", "+10 dB @ 1,3 kHz", "14 kHz", "66 Hz, +1,6 dB", "30 Hz", "−53 dBFS", "0,22 % / 0,20 %"),
+           ("MICRO", "Microcassette (dictaphone), 2,4 cm/s", "+10 dB @ 1 kHz", "4,5 kHz", "140 Hz, +1,2 dB", "110 Hz", "−45 dBFS", "0,50 % / 0,45 %")]
 PRESETS = [("Clean Master 30 IPS", "30 IPS", "Vernis de mastering presque transparent : un peu de compression et de rondeur."),
            ("Warm Master 15 IPS", "15 IPS", "Le son « bande » classique : grave plus gras (bosse de tête), aigus adoucis. Preset par défaut."),
            ("Hot Drums 15 IPS", "15 IPS", "Bande poussée (+9 dB) et sous-polarisée : batterie compressée, transitoires arrondies."),
@@ -134,7 +134,7 @@ PRESETS = [("Clean Master 30 IPS", "30 IPS", "Vernis de mastering presque transp
            ("Chrome Cassette", "CHROME", "Cassette chrome avec réduction de bruit : propre, légèrement compressée."),
            ("Ferric Mixtape", "FERRIC", "Cassette ferrique copiée plusieurs fois : souffle, mouvement, aigus fatigués."),
            ("Lo-Fi Beats", "FERRIC", "Le son lo-fi : sombre, ondulant, poussé, souffle présent."),
-           ("Dusty Walkman", "FERRIC", "Baladeur aux piles faibles : pleurage marqué, bande usée, décrochages."),
+           ("Dusty Pocket Tape", "FERRIC", "Baladeur aux piles faibles : pleurage marqué, bande usée, décrochages."),
            ("Dictaphone", "MICRO", "Microcassette : bande étroite, médium, souffle et instabilité."),
            ("Melted Memory", "MICRO", "Bande fondue : pleurage extrême et usure maximale, pour les effets.")]
 
@@ -143,7 +143,7 @@ f = [NextPageTemplate("p"), Spacer(1, 1), PageBreak()]
 
 f += [P("1. Présentation", "h1"),
       P("<b>TOLANA</b> est un VST3 NINE HANDS | DSP qui donne à n'importe quelle piste le son d'une bande magnétique : celui des "
-        "<b>magnétophones de studio à bobines</b> (dans l'esprit des Studer et Ampex de mastering, à 30 et 15 pouces par seconde), "
+        "<b>magnétophones de studio à bobines</b> (machines de mastering, à 30 et 15 pouces par seconde), "
         "des magnétophones semi-pro et domestiques (7½ et 3¾ IPS), des <b>cassettes</b> chrome et ferriques, et de la <b>microcassette</b> "
         "des dictaphones. Du vernis presque invisible d'une bande de mastering jusqu'au son lo-fi d'une cassette usée, tout se règle sur une façade "
         "de magnétophone dont les bobines tournent pendant la lecture."),
@@ -206,7 +206,7 @@ f += [P("Potards", "h2"), table(knobs, [22 * mm, 36 * mm, W - 58 * mm]),
 f += [P("5. Touches, VU-mètres et lumières", "h1")]
 f += bullets(["<b>PLAY</b> : enfoncée = lecture (traitement actif, bobines en rotation, lampes des VU allumées) ; relâchée = arrêt (le son passe "
               "intact, avec la même latence, en fondu de 30 ms). Le voyant ambré au-dessus de la touche suit l'état.",
-              "<b>NR</b> : réduction de bruit inspirée du Dolby B : les aigus faibles sont relevés à l'enregistrement et abaissés à la lecture, ce qui "
+              "<b>NR</b> : réduction de bruit à compandeur : les aigus faibles sont relevés à l'enregistrement et abaissés à la lecture, ce qui "
               "baisse le souffle d'une dizaine de dB. Sur une bande usée (AGE), le décodage « respire » un peu, comme une vraie cassette.",
               "<b>LINK</b> : la sortie est baissée d'autant qu'INPUT est monté. Désactivez-le pour utiliser INPUT comme un vrai gain.",
               "<b>VU-mètres</b> : niveau du signal de sortie, balistique VU (300 ms) avec aiguille mécanique amortie ; 0 VU = −18 dBFS RMS, "
@@ -274,7 +274,7 @@ f += bullets(["<b>Mix et mastering</b> : 30 ou 15 IPS, INPUT entre 0 et +6 dB, L
               "<b>Guitare</b> : dans la chaîne Reaper, après Ampire et Impulse pour le son d'un ampli enregistré sur bande ; avant eux, Tolana sature "
               "comme une pédale de couleur. Avec une 7 cordes accordée en Sol ou plus bas, gardez BUMP vers 50 % et préférez 30 ou 15 IPS : le coupe-bas "
               "des formats lents (MICRO coupe sous 110 Hz) amincit les cordes graves.",
-              "<b>Latence</b> : 12 ms environ (la ligne de pleurage), annoncée au DAW et compensée automatiquement par Reaper. Pour jouer en direct "
+              "<b>Latence</b> : 13 ms environ, annoncée au DAW et compensée automatiquement par Reaper. Pour jouer en direct "
               "à travers le plugin, gardez-la en tête ou contournez-le pendant l'enregistrement."], "tip")
 
 tech = [["Format", "VST3 - Windows 64 bits, macOS universel (Apple Silicon + Intel) - NINE HANDS | DSP"],
@@ -284,8 +284,10 @@ tech = [["Format", "VST3 - Windows 64 bits, macOS universel (Apple Silicon + Int
         ["Défilement", "ligne à retard interpolée (Lagrange 3) pilotée par l'écart de vitesse : pleurage, scintillement du cabestan, frottement ; "
          "scratch à la souris sur 8 s de bande (arrêt, marche arrière, redémarrage du moteur)"],
         ["Bande", "souffle modulé par le signal, décrochages aléatoires, réduction de bruit à plateau glissant"],
-        ["Latence", "12 ms + 31 échantillons, annoncée à l'hôte ; signal direct (MIX, arrêt) retardé d'autant"],
-        ["Fréquences", "44,1 - 192 kHz"],
+        ["Latence", "environ 13 ms, annoncée à l'hôte ; signal direct (MIX, arrêt) retardé d'autant"],
+        ["Fréquences", "44,1 - 192 kHz, même son à toutes les fréquences"],
+        ["Qualité", "suréchantillonnage 8x à 44,1 / 48 kHz, 4x à 88,2 / 96 kHz, 2x au-delà"],
+        ["Stéréo", "légère diaphonie selon la machine ; sur les cassettes, AGE décale un peu la piste droite"],
         ["Presets", "12 usine (programmes VST3) + 9 utilisateur"],
         ["MIDI", "MIDI Learn sur les 14 commandes, aucun CC assigné par défaut, touches à accrochage ou momentanées, Program Change"],
         ["Fenêtre", "60 % (960 x 600) / 75 % / 100 %, jamais moins de 60 %, jusqu'à 150 % par le coin ; Glow 25 - 100 %"],

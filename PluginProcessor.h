@@ -27,6 +27,10 @@ public:
     bool isBusesLayoutSupported (const BusesLayout&) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;
+    // contournement par l'hote : le son sec sort avec la meme latence (aucun decalage entre les pistes)
+    void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    using AudioProcessor::processBlockBypassed;
+    void reset() override { engine.reset(); }
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -73,6 +77,7 @@ public:
 
     // ----- infos pour l'interface
     std::atomic<float> vuL { 0.0f }, vuR { 0.0f }, tapeSpeed { 1.0f };
+    std::atomic<uint32_t> audioBlocks { 0 };     // l'interface fait retomber les VU quand l'audio ne tourne plus
     // bobine tenue a la souris (scratch) : ecrit par l'interface, lu par le thread audio
     std::atomic<bool> holdReel { false };
     std::atomic<float> holdSpeed { 0.0f };
@@ -82,6 +87,7 @@ public:
 
 private:
     void timerCallback() override;
+    void render (juce::AudioBuffer<float>&, bool bypassed);
     void setParam (const juce::String& id, float plain);
 
     std::atomic<float>* pFormat = nullptr, *pInput = nullptr, *pBias = nullptr, *pBump = nullptr, *pTone = nullptr,

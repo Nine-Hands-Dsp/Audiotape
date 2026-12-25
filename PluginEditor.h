@@ -107,6 +107,8 @@ private:
     float cacheScale = 0.0f, forcedScale = 0.0f;
     int resizeSettle = 0;
     void* lastPeer = nullptr;
+    uint32_t lastAudioBlocks = 0;
+    double audioSeenMs = 0.0;
     double lastPaintMs = 0.0, repaintAskedMs = 0.0, lastScaleCheckMs = 0.0, lastRendererCheckMs = 0.0, lastGlowCheckMs = 0.0;
 
     // etat affiche
