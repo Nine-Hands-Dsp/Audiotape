@@ -133,7 +133,7 @@ TolanaEditor::TolanaEditor (TolanaProcessor& p)
     getConstrainer()->setFixedAspectRatio (aspect);
     hostLock.setLimits (roundToInt (tui::heightDefault * aspect), tui::heightDefault, roundToInt (tui::heightMax * aspect), tui::heightMax);
     setOpaque (true);
-    // taille de la fenetre : celle choisie pour elle (enregistree avec le projet), sinon la taille par defaut
+    // taille de la fenetre : celle choisie pour elle (le temps de la session), sinon la taille par defaut
     sizeKeeper.open (*this, WigaWindowSize::file (JucePlugin_Name), proc.ownSize, { { 60, sizeHeight (0) }, { 75, sizeHeight (1) }, { 100, sizeHeight (2) } }, tui::heightMax, [this] (int h) { setWindowHeight (h); });
     rebuildCaches();
 

@@ -75,7 +75,7 @@ public:
     std::atomic<int> ccMap[numControls];
     std::atomic<int> learnTarget { -1 }, lastLearned { -1 };
     void resetMidiMap();
-    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, enregistrée avec le projet
+    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, le temps de la session
 
     // ----- infos pour l'interface
     std::atomic<float> vuL { 0.0f }, vuR { 0.0f }, tapeSpeed { 1.0f };

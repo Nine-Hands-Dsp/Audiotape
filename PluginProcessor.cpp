@@ -300,7 +300,6 @@ void TolanaProcessor::getStateInformation (MemoryBlock& dest)
     xml->setAttribute ("currentPreset", currentPreset.load());
     presets.store (*xml);
     xml->setAttribute ("program", currentProgram);
-    ownSize.save (*xml);
     copyXmlToBinary (*xml, dest);
 }
 
@@ -309,7 +308,6 @@ void TolanaProcessor::setStateInformation (const void* data, int size)
     if (auto xml = getXmlFromBinary (data, size))
         if (xml->hasTagName (apvts.state.getType()))
         {
-            ownSize.load (*xml);
             for (int i = 0; i < numControls; ++i) ccMap[i].store (jlimit (-1, 127, xml->getIntAttribute (control (i).key, -1)));
             currentPreset = presets.restoreNamed (*xml, xml->getStringAttribute ("presetName").replace (String::fromUTF8 ("Â½"), String::fromUTF8 ("½")).replace (String::fromUTF8 ("Â¾"), String::fromUTF8 ("¾")), (int) factoryPresets().size(), [] (int i) { return String::fromUTF8 (factoryPresets()[(size_t) i].name); });
             currentProgram = xml->getIntAttribute ("program", 1);
