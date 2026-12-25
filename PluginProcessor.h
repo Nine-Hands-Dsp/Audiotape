@@ -2,6 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "TapeEngine.h"
 #include "NineHandsPresets.h"
+#include "NineHandsSize.h"
 
 namespace tui
 {
@@ -74,7 +75,7 @@ public:
     std::atomic<int> ccMap[numControls];
     std::atomic<int> learnTarget { -1 }, lastLearned { -1 };
     void resetMidiMap();
-    std::atomic<int> uiSizeIdx { -1 };
+    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, enregistrée avec le projet
 
     // ----- infos pour l'interface
     std::atomic<float> vuL { 0.0f }, vuR { 0.0f }, tapeSpeed { 1.0f };
