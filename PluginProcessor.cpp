@@ -1,5 +1,4 @@
 #include "PluginProcessor.h"
-#include "NineHandsFolder.h"
 #include "PluginEditor.h"
 
 using namespace juce;
@@ -103,7 +102,7 @@ TolanaProcessor::TolanaProcessor()
         pCtl[i] = raw (control (i).id);
         pendingValue[i].store (0.0f); pendingSet[i].store (false);
     }
-    presetName = String::fromUTF8 (factoryPresets()[1].name);
+    presets.noteFactory (1);
     resetMidiMap();
     startTimerHz (60);
 }
@@ -233,7 +232,7 @@ void TolanaProcessor::timerCallback()
             float v = pendingValue[j].load();
             if (j == 0 || j == 9) v = -18.0f + 36.0f * v;           // INPUT / OUTPUT en dB
             setParam (control (j).id, v);
-            presetName = {};
+            currentPreset = NineHandsPresets::editedIndex;
         }
     const int pg = pendingProgram.exchange (-1);
     if (pg >= 0 && pg < getNumPrograms()) setCurrentProgram (pg);
@@ -253,10 +252,13 @@ void TolanaProcessor::setCurrentProgram (int i)
 {
     if (! isPositiveAndBelow (i, (int) factoryPresets().size())) return;
     currentProgram = i;
-    applyPreset (factoryPresets()[(size_t) i], String::fromUTF8 (factoryPresets()[(size_t) i].name));
+    applyPreset (factoryPresets()[(size_t) i]);
+    currentPreset = i;
+    presets.noteFactory (i);
+    presetCounter.fetch_add (1);
 }
 
-void TolanaProcessor::applyPreset (const FactoryPreset& p, const String& name)
+void TolanaProcessor::applyPreset (const FactoryPreset& p)
 {
     setParam ("format", (float) p.format);
     setParam ("input", p.input);   setParam ("bias", p.bias);       setParam ("bump", p.bump);
@@ -264,69 +266,29 @@ void TolanaProcessor::applyPreset (const FactoryPreset& p, const String& name)
     setParam ("hiss", p.hiss);     setParam ("age", p.age);         setParam ("mix", p.mix);
     setParam ("output", p.output); setParam ("nr", p.nr ? 1.0f : 0.0f);
     setParam ("play", 1.0f);
-    presetName = name;
-    presetCounter.fetch_add (1);
 }
 
 //==============================================================================
-File TolanaProcessor::userPresetFile()
+
+
+void TolanaProcessor::readPreset (const juce::XmlElement& x)
 {
-    return File::getSpecialLocation (File::userApplicationDataDirectory)
-             .getChildFile (nhd::folderName()).getChildFile ("Tolana").getChildFile ("user_presets.xml");
+    applyPreset ({ "", x.getIntAttribute ("format", 1), (float) x.getDoubleAttribute ("input", 3.0),
+                   (float) x.getDoubleAttribute ("bias", 0.5), (float) x.getDoubleAttribute ("bump", 0.55),
+                   (float) x.getDoubleAttribute ("tone", 0.5), (float) x.getDoubleAttribute ("wow", 0.06),
+                   (float) x.getDoubleAttribute ("flutter", 0.06), (float) x.getDoubleAttribute ("hiss", 0.2),
+                   (float) x.getDoubleAttribute ("age", 0.0), (float) x.getDoubleAttribute ("mix", 1.0),
+                   (float) x.getDoubleAttribute ("output", 0.0), x.getBoolAttribute ("nr", false) });
+    setParam ("link", x.getBoolAttribute ("link", true) ? 1.0f : 0.0f);
 }
 
-static std::unique_ptr<XmlElement> readUserPresets()
+void TolanaProcessor::writePreset (juce::XmlElement& x) const
 {
-    auto f = TolanaProcessor::userPresetFile();
-    if (f.existsAsFile())
-        if (auto x = parseXML (f)) if (x->hasTagName ("TolanaUserPresets")) return x;
-    return std::make_unique<XmlElement> ("TolanaUserPresets");
-}
-
-String TolanaProcessor::userPresetName (int slot) const
-{
-    auto x = readUserPresets();
-    for (auto* e : x->getChildIterator())
-        if (e->getIntAttribute ("slot") == slot) return e->getStringAttribute ("name", "User " + String (slot));
-    return {};
-}
-
-bool TolanaProcessor::loadUserPreset (int slot)
-{
-    auto x = readUserPresets();
-    for (auto* e : x->getChildIterator())
-        if (e->getIntAttribute ("slot") == slot)
-        {
-            FactoryPreset p { "", e->getIntAttribute ("format", 1), (float) e->getDoubleAttribute ("input", 3.0),
-                              (float) e->getDoubleAttribute ("bias", 0.5), (float) e->getDoubleAttribute ("bump", 0.55),
-                              (float) e->getDoubleAttribute ("tone", 0.5), (float) e->getDoubleAttribute ("wow", 0.06),
-                              (float) e->getDoubleAttribute ("flutter", 0.06), (float) e->getDoubleAttribute ("hiss", 0.2),
-                              (float) e->getDoubleAttribute ("age", 0.0), (float) e->getDoubleAttribute ("mix", 1.0),
-                              (float) e->getDoubleAttribute ("output", 0.0), e->getBoolAttribute ("nr", false) };
-            applyPreset (p, e->getStringAttribute ("name", "User " + String (slot)));
-            setParam ("link", e->getBoolAttribute ("link", true) ? 1.0f : 0.0f);
-            return true;
-        }
-    return false;
-}
-
-void TolanaProcessor::saveUserPreset (int slot, const String& name)
-{
-    auto x = readUserPresets();
-    for (int i = x->getNumChildElements(); --i >= 0;)
-        if (x->getChildElement (i)->getIntAttribute ("slot") == slot) x->removeChildElement (x->getChildElement (i), true);
-    auto* e = x->createNewChildElement ("Preset");
-    e->setAttribute ("slot", slot);
-    e->setAttribute ("name", name);
-    e->setAttribute ("format", formatIndex());
+    x.setAttribute ("format", formatIndex());
     for (const char* id : { "input", "bias", "bump", "tone", "wow", "flutter", "hiss", "age", "mix", "output" })
-        e->setAttribute (id, (double) rawValue (id));
-    e->setAttribute ("nr", rawValue ("nr") > 0.5f);
-    e->setAttribute ("link", rawValue ("link") > 0.5f);
-    auto f = userPresetFile();
-    f.getParentDirectory().createDirectory();
-    x->writeTo (f);
-    presetName = name;
+        x.setAttribute (id, (double) rawValue (id));
+    x.setAttribute ("nr", rawValue ("nr") > 0.5f);
+    x.setAttribute ("link", rawValue ("link") > 0.5f);
 }
 
 //==============================================================================
@@ -335,8 +297,8 @@ void TolanaProcessor::getStateInformation (MemoryBlock& dest)
     auto state = apvts.copyState();
     std::unique_ptr<XmlElement> xml (state.createXml());
     for (int i = 0; i < numControls; ++i) xml->setAttribute (control (i).key, ccMap[i].load());
-    xml->setAttribute ("uiSize", uiSizeIdx.load());
-    xml->setAttribute ("presetName", presetName);
+    xml->setAttribute ("currentPreset", currentPreset.load());
+    presets.store (*xml);
     xml->setAttribute ("program", currentProgram);
     copyXmlToBinary (*xml, dest);
 }
@@ -347,13 +309,10 @@ void TolanaProcessor::setStateInformation (const void* data, int size)
         if (xml->hasTagName (apvts.state.getType()))
         {
             for (int i = 0; i < numControls; ++i) ccMap[i].store (jlimit (-1, 127, xml->getIntAttribute (control (i).key, -1)));
-            uiSizeIdx = jlimit (-1, 2, xml->getIntAttribute ("uiSize", -1));
-            uiSizeIdx = -1;   // NINEHANDS_SIZE_SESSION : la fenetre rouvre a la taille par defaut du plugin (taille de l'instance gardee pendant la session seulement)
-            presetName = xml->getStringAttribute ("presetName")
-                             .replace (String::fromUTF8 ("Â½"), String::fromUTF8 ("½"))      // noms mal codés dans les projets d'avant la 1.0.4
-                             .replace (String::fromUTF8 ("Â¾"), String::fromUTF8 ("¾"));
+            currentPreset = presets.restoreNamed (*xml, xml->getStringAttribute ("presetName").replace (String::fromUTF8 ("Â½"), String::fromUTF8 ("½")).replace (String::fromUTF8 ("Â¾"), String::fromUTF8 ("¾")), (int) factoryPresets().size(), [] (int i) { return String::fromUTF8 (factoryPresets()[(size_t) i].name); });
             currentProgram = xml->getIntAttribute ("program", 1);
             apvts.replaceState (ValueTree::fromXml (*xml));
+            presetCounter.fetch_add (1);
         }
 }
 

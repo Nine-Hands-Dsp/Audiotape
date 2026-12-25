@@ -66,7 +66,7 @@ jobs:
             build/Tolana_artefacts/Release/VST3/INSTALL macOS.txt
 
   # Publie la version (tag v<VERSION de CMakeLists>) en Release GitHub, fichiers a nom fixe :
-  # les boutons du README (.../releases/latest/download/Tolana-VST3-<OS>.zip) suivent chaque version.
+  # les liens (.../releases/latest/download/Tolana-VST3-<OS>.zip) suivent chaque version.
   # Version Windows publiee sans attendre le Mac (Mac de GitHub parfois satures) ;
   # release-mac ajoute ensuite l'archive macOS a la meme Release.
   release:

@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "TapeEngine.h"
+#include "NineHandsPresets.h"
 
 namespace tui
 {
@@ -61,13 +62,13 @@ public:
 
     // ----- presets
     static const std::vector<FactoryPreset>& factoryPresets();
-    juce::String presetName;
+    std::atomic<int> currentPreset { 1 };    // 0.. usine, puis userIndex / editedIndex de NineHandsPresets.h
     std::atomic<int> presetCounter { 0 };
-    void applyPreset (const FactoryPreset&, const juce::String& name);
-    static juce::File userPresetFile();
-    juce::String userPresetName (int slot) const;
-    bool loadUserPreset (int slot);
-    void saveUserPreset (int slot, const juce::String& name);
+    NineHandsPresets::Library presets { JucePlugin_Name, [this] (juce::XmlElement& x) { writePreset (x); }, [this] (const juce::XmlElement& x) { readPreset (x); },
+                                        [this] { currentPreset = NineHandsPresets::userIndex; ++presetCounter; }, [] (NineHandsPresets::Library& l) { l.importSlots (l.appData().getChildFile ("Tolana").getChildFile ("user_presets.xml")); } };
+    void applyPreset (const FactoryPreset&);
+    void writePreset (juce::XmlElement&) const;        // presets du dossier choisi (NineHandsPresets.h)
+    void readPreset (const juce::XmlElement&);
 
     // ----- MIDI Learn (aucun CC par defaut)
     std::atomic<int> ccMap[numControls];

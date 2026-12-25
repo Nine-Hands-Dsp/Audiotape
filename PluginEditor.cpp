@@ -1,7 +1,5 @@
 #include "PluginEditor.h"
 #include "BinaryData.h"
-#include "WigaWindowSize.h"
-#include "NineHandsGlow.h"
 
 using namespace juce;
 
@@ -115,7 +113,6 @@ TolanaEditor::TolanaEditor (TolanaProcessor& p)
     kl.marker    = png (BinaryData::knob_marker_png, BinaryData::knob_marker_pngSize);
     kl.highlight = png (BinaryData::knob_highlight_png, BinaryData::knob_highlight_pngSize);
     nh::Knob::Style ks;
-    ks.blurMax = 0.0f;                       // pas d'effet de vitesse sur les potards de Tolana (demande de l'utilisateur)
     for (int i = 0; i < 10; ++i)
     {
         knobs[i] = std::make_unique<nh::Knob> (*proc.apvts.getParameter (TolanaProcessor::control (i).id), kl, ks);
@@ -124,7 +121,7 @@ TolanaEditor::TolanaEditor (TolanaProcessor& p)
     }
     nh::Knob::Style ss;
     ss.startAngle = degreesToRadians (-105.0f); ss.endAngle = degreesToRadians (105.0f);
-    ss.steps = tolana::numFormats; ss.dragPixels = 330.0f; ss.blurMax = 0.0f;   // ~50 px de glisser par cran, avec resistance
+    ss.steps = tolana::numFormats; ss.dragPixels = 330.0f;   // ~50 px de glisser par cran, avec resistance
     selector = std::make_unique<nh::Knob> (*proc.apvts.getParameter ("format"), kl, ss);
     selector->onRightClick = [this] (const MouseEvent&) { showContextMenu (10); };
     addAndMakeVisible (*selector);
@@ -247,7 +244,7 @@ void TolanaEditor::settleForCapture()
         needle[c] = vuAngleDeg (play ? 20.0f * std::log10 (jmax (1.0e-6f, lv)) + 18.0f : -40.0f);
     }
     presetText = presetLine();
-    statusAlpha = Time::getMillisecondCounterHiRes() < statusUntil ? 1.0f : 0.0f;
+    statusAlpha = Time::getMillisecondCounterHiRes() < statusUntil && statusText.isNotEmpty() ? 1.0f : 0.0f;
     for (auto& kn : knobs) kn->repaint();
     reelL->renderNow(); reelR->renderNow();
     repaint();
@@ -367,7 +364,7 @@ void TolanaEditor::buildPrint()
 //==============================================================================
 String TolanaEditor::presetLine() const
 {
-    return proc.presetName.isNotEmpty() ? proc.presetName : String ("Edited");
+    return proc.presets.line (proc.currentPreset.load(), (int) TolanaProcessor::factoryPresets().size(), [] (int i) { return String::fromUTF8 (TolanaProcessor::factoryPresets()[(size_t) i].name); });
 }
 
 void TolanaEditor::flash (const String& t, double seconds)
@@ -394,6 +391,7 @@ void TolanaEditor::timerCallback()
     const double now = Time::getMillisecondCounterHiRes();
     if (getPeer() != lastPeer || now - lastRendererCheckMs > 1000.0) { lastRendererCheckMs = now; useSoftwareRenderer(); }
     hostLock.track (*this);
+    sizeKeeper.tick (*this, getHeight(), [this] { return sizeHeight (NineHandsWindow::openIndex (JucePlugin_Name, proc.uiSizeIdx.load(), numSizes)); }, [this] (int h) { setWindowHeight (h); });
     if (resizeSettle > 0 && --resizeSettle == 0) rebuildCaches();
     else if (resizeSettle == 0 && now - lastScaleCheckMs > 250.0)
     {
@@ -412,6 +410,7 @@ void TolanaEditor::timerCallback()
     const int pc = proc.presetCounter.load();
     const bool presetLoaded = pc != lastPresetCounter;
     lastPresetCounter = pc;
+    if (presetLoaded) statusUntil = 0.0;                          // preset charge : son nom tout de suite
     for (int i = 0; i < TolanaProcessor::numControls; ++i)
     {
         const float v = proc.rawValue (TolanaProcessor::control (i).id);
@@ -420,7 +419,7 @@ void TolanaEditor::timerCallback()
             if (! presetLoaded)
             {
                 flash (String (TolanaProcessor::control (i).name) + "  " + TolanaProcessor::valueText (i, v));
-                if (i != 11) proc.presetName = {};
+                if (i != 11) proc.currentPreset = NineHandsPresets::editedIndex;
             }
             lastVals[i] = v;
         }
@@ -430,10 +429,7 @@ void TolanaEditor::timerCallback()
     if (const int learned = proc.lastLearned.exchange (-1); learned >= 0)
         flash (String (TolanaProcessor::control (learned).name) + " = CC " + String (proc.ccMap[learned].load()));
 
-    const float st = now < statusUntil ? 1.0f : 0.0f;
-    statusAlpha += (st - statusAlpha) * (st > statusAlpha ? 0.45f : 0.30f);
-    if (statusAlpha < 0.005f) statusAlpha = 0.0f;
-    if (statusAlpha > 0.995f) statusAlpha = 1.0f;
+    statusAlpha = now < statusUntil && statusText.isNotEmpty() ? 1.0f : 0.0f;       // la ligne d'etat remplace le nom du preset (sans fondu, jamais d'ecran vide) ; les fleches restent
     presetText = presetLine();
 
     // ---- lumieres, aiguilles, bobines
@@ -606,28 +602,22 @@ void TolanaEditor::drawBar (Graphics& g)
     const bool barHot = hover == Hit::presetPrev || hover == Hit::presetName || hover == Hit::presetNext;
     g.setColour (barFill.withAlpha (0.96f));
     g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
-    g.setColour (barEdge.brighter (barHot && statusAlpha <= 0.0f ? 0.6f : 0.0f));
+    g.setColour (barEdge.brighter (barHot ? 0.6f : 0.0f));
     g.drawRoundedRectangle (r.reduced (0.5f), r.getHeight() * 0.5f, 1.0f);
     g.setFont (Font (FontOptions (mediumFace).withHeight (layout::presetFont)));
-    if (statusAlpha > 0.0f)
-    {
-        g.setColour (barInk.withAlpha (statusAlpha));
-        g.drawFittedText (statusText, r.reduced (r.getHeight() * 0.5f, 0.0f).toNearestInt(), Justification::centred, 1, 0.6f);
-    }
-    const float a = 1.0f - statusAlpha;
-    if (a <= 0.0f) return;
     auto arrow = [&] (Rectangle<float> ar, bool left, bool hot)
     {
         Path p; const auto c = ar.getCentre(); const float sz = 5.5f;
         if (left) p.addTriangle (c.x + sz * 0.6f, c.y - sz, c.x + sz * 0.6f, c.y + sz, c.x - sz * 0.8f, c.y);
         else      p.addTriangle (c.x - sz * 0.6f, c.y - sz, c.x - sz * 0.6f, c.y + sz, c.x + sz * 0.8f, c.y);
-        g.setColour (barInk.withAlpha ((hot ? 1.0f : 0.6f) * a));
+        g.setColour (barInk.withAlpha (hot ? 1.0f : 0.6f));
         g.fillPath (p);
     };
     arrow (r.withWidth (arrowW), true, hover == Hit::presetPrev);
     arrow (r.withTrimmedLeft (r.getWidth() - arrowW), false, hover == Hit::presetNext);
-    g.setColour (barInk.withAlpha ((hover == Hit::presetName ? 1.0f : 0.92f) * a));
-    g.drawFittedText (presetText, r.reduced (arrowW, 0.0f).toNearestInt(), Justification::centred, 1, 0.7f);
+    const bool status = statusAlpha > 0.0f;                    // la ligne d'etat remplace le nom du preset entre les fleches
+    g.setColour (barInk.withAlpha (status ? 1.0f : hover == Hit::presetName ? 1.0f : 0.92f));
+    g.drawFittedText (status ? statusText : presetText, r.reduced (arrowW, 0.0f).toNearestInt(), Justification::centred, 1, 0.6f);
 }
 
 //==============================================================================
@@ -685,7 +675,7 @@ void TolanaEditor::mouseDown (const MouseEvent& e)
         showContextMenu (h == Hit::btnPlay ? 11 : h == Hit::btnNr ? 12 : h == Hit::btnLink ? 13 : h == Hit::selLabel ? 10 : -1);
         return;
     }
-    if (statusAlpha > 0.0f && layout::pill.contains (toUnits (e.position))) { statusUntil = 0.0; return; }
+    if (layout::pill.contains (toUnits (e.position))) statusUntil = 0.0;       // la ligne d'etat ne bloque pas les clics
     if (h == Hit::none)
         if (const int r = reelAt (toUnits (e.position)); r >= 0)
         {
@@ -723,33 +713,13 @@ void TolanaEditor::mouseUp (const MouseEvent&)
 //==============================================================================
 void TolanaEditor::stepPreset (int delta)
 {
-    const int n = (int) TolanaProcessor::factoryPresets().size();
-    int cp = proc.getCurrentProgram();
-    if (proc.presetName != String::fromUTF8 (TolanaProcessor::factoryPresets()[(size_t) jlimit (0, n - 1, cp)].name))
-        cp = delta > 0 ? -1 : 0;
-    proc.setCurrentProgram ((cp + delta + n) % n);
-    proc.updateHostDisplay (AudioProcessor::ChangeDetails().withProgramChanged (true));
+    userPresets.step (delta, proc.currentPreset.load(), (int) TolanaProcessor::factoryPresets().size(), [this] (int i)
+    {
+        proc.setCurrentProgram (i);
+        proc.updateHostDisplay (AudioProcessor::ChangeDetails().withProgramChanged (true));
+    });
 }
 
-void TolanaEditor::askUserPresetName (int slot)
-{
-    nameDialog = std::make_unique<AlertWindow> ("Save User Preset " + String (slot), "Preset Name:", MessageBoxIconType::NoIcon, this);
-    nameDialog->addTextEditor ("name", proc.presetName.isNotEmpty() ? proc.presetName : "User " + String (slot));
-    if (auto* te = nameDialog->getTextEditor ("name")) te->setLookAndFeel (&menuLnf);   // clic droit : menu standard du plugin
-    nameDialog->addButton ("Save", 1, KeyPress (KeyPress::returnKey));
-    nameDialog->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
-    nameDialog->enterModalState (true, ModalCallbackFunction::create ([this, slot] (int r)
-    {
-        if (r == 1 && nameDialog != nullptr)
-        {
-            auto n = nameDialog->getTextEditorContents ("name").trim();
-            if (n.isEmpty()) n = "User " + String (slot);
-            proc.saveUserPreset (slot, n);
-            flash ("Saved  " + n);
-        }
-        nameDialog.reset();
-    }), false);
-}
 
 void TolanaEditor::showPresetMenu()
 {
@@ -759,30 +729,20 @@ void TolanaEditor::showPresetMenu()
     m.addSectionHeader ("Factory Presets");
     const auto& fp = TolanaProcessor::factoryPresets();
     for (int i = 0; i < (int) fp.size(); ++i)
-        m.addItem (100 + i, String (i + 1) + ". " + String::fromUTF8 (fp[(size_t) i].name), true, proc.presetName == String::fromUTF8 (fp[(size_t) i].name));
+        NineHandsMenu::addItem (m, 100 + i, String (i + 1) + ". " + String::fromUTF8 (fp[(size_t) i].name), NineHandsMenu::icoDot, true, proc.currentPreset.load() == i);
     m.addSeparator();
-    PopupMenu load, save;
-    for (int s = 1; s <= 9; ++s)
-    {
-        const auto n = proc.userPresetName (s);
-        load.addItem (200 + s, "User " + String (s) + (n.isNotEmpty() ? "  " + n : String ("  (empty)")), n.isNotEmpty());
-        save.addItem (300 + s, "User " + String (s) + (n.isNotEmpty() ? "  " + n + "  (overwrite)" : String()));
-    }
-    m.addSubMenu ("Load User Preset", load);
-    m.addSubMenu ("Save User Preset", save);
+    userPresets.add (m, proc.currentPreset.load());
     const auto area = layout::pill.transformedBy (AffineTransform::scale (k())).getSmallestIntegerContainer();
-    m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (area)),
+    m.showMenuAsync (NineHandsWindow::centredOn (m, menuLnf, localAreaToGlobal (area)),
         [safe = Component::SafePointer<TolanaEditor> (this)] (int r)
         {
-            if (safe == nullptr || r == 0) return;
+            if (safe == nullptr || r == 0 || safe->userPresets.handle (r)) return;
             auto& pr = safe->proc;
             if (r >= 100 && r < 200)
             {
                 pr.setCurrentProgram (r - 100);
                 pr.updateHostDisplay (AudioProcessor::ChangeDetails().withProgramChanged (true));
             }
-            else if (r > 200 && r < 300) pr.loadUserPreset (r - 200);
-            else if (r > 300 && r < 400) safe->askUserPresetName (r - 300);
         });
 }
 
@@ -794,7 +754,7 @@ PopupMenu TolanaEditor::buildContextMenu (int learnIdx)
     using namespace NineHandsMenu;
     PopupMenu menu;
     menu.setLookAndFeel (&menuLnf);
-    auto ccText = [this] (int i) { const int cc = proc.ccMap[i].load(); return cc >= 0 ? "CC " + String (cc) : String ("not assigned"); };
+    auto ccText = [this] (int i) { const int cc = proc.ccMap[i].load(); return cc >= 0 ? "CC " + String (cc) : String ("Not Assigned"); };
     const int lt = proc.learnTarget.load();
     if (learnIdx >= 0)
     {
@@ -807,22 +767,14 @@ PopupMenu TolanaEditor::buildContextMenu (int learnIdx)
         return menu;
     }
 
-    addHeader (menu, menuLnf.f, icoPedal, menuAccent, "Tolana", "Tape machine  v" + String (JucePlugin_VersionString));
+    addHeader (menu, menuLnf.f, icoPedal, menuAccent, "Tolana", "Tape Machine  v" + String (JucePlugin_VersionString));
     PopupMenu factory;
     const auto& fp = TolanaProcessor::factoryPresets();
     for (int i = 0; i < (int) fp.size(); ++i)
         NineHandsMenu::addItem (factory, 100 + i, String (i + 1) + ". " + String::fromUTF8 (fp[(size_t) i].name), NineHandsMenu::icoDot, true,
-                                proc.presetName == String::fromUTF8 (fp[(size_t) i].name));
+                                proc.currentPreset.load() == i);
     menu.addSubMenu ("Factory Presets", factory);
-    PopupMenu load, save;
-    for (int s = 1; s <= 9; ++s)
-    {
-        const auto n = proc.userPresetName (s);
-        load.addItem (200 + s, "User " + String (s) + (n.isNotEmpty() ? " : " + n : String ("  (empty)")), n.isNotEmpty());
-        save.addItem (300 + s, "User " + String (s) + (n.isNotEmpty() ? " : " + n + "  (overwrite)" : String()));
-    }
-    menu.addSubMenu ("Load User Preset", load);
-    menu.addSubMenu ("Save User Preset", save);
+    userPresets.add (menu, proc.currentPreset.load());
     menu.addSeparator();
 
     PopupMenu midi;
@@ -853,7 +805,7 @@ void TolanaEditor::showContextMenu (int learnIdx)
     menu.showMenuAsync (PopupMenu::Options().withMousePosition(),
         [safe = Component::SafePointer<TolanaEditor> (this)] (int r)
         {
-            if (safe == nullptr || r == 0) return;
+            if (safe == nullptr || r == 0 || safe->userPresets.handle (r)) return;
             auto& ed = *safe;
             auto& pr = ed.proc;
             int inst = pr.uiSizeIdx.load();
@@ -865,8 +817,6 @@ void TolanaEditor::showContextMenu (int learnIdx)
                 pr.setCurrentProgram (r - 100);
                 pr.updateHostDisplay (AudioProcessor::ChangeDetails().withProgramChanged (true));
             }
-            else if (r > 200 && r < 300) pr.loadUserPreset (r - 200);
-            else if (r > 300 && r < 400) ed.askUserPresetName (r - 300);
             else if (r == NineHandsWindow::idLatch || r == NineHandsWindow::idMomentary) ed.setParam ("ccmomentary", r == NineHandsWindow::idMomentary ? 1.0f : 0.0f);
             else if (r >= 1000 && r < 1000 + TolanaProcessor::numControls)
             {

@@ -83,7 +83,6 @@ private:
     void stepPreset (int delta);
     void showPresetMenu();
     void showContextMenu (int learnIdx = -1);
-    void askUserPresetName (int slot);
     void buildPrint();
 
     void drawVu (juce::Graphics&);
@@ -94,6 +93,8 @@ private:
     TolanaProcessor& proc;
     NineHandsMenu::MenuLnf menuLnf;
     NineHandsWindow::HostLock hostLock;
+    NineHandsWindow::SizeKeeper sizeKeeper;
+    NineHandsPresets::Menus userPresets { proc.presets, *this, [this] (const juce::String& s) { flash (s); lastPresetCounter = proc.presetCounter.load(); } };
     juce::Typeface::Ptr mediumFace, boldFace, regularFace;
     std::unique_ptr<juce::Drawable> logo;
     juce::Path printInk, printDim, printLine, printTick, vuBlack, vuRed, selTicks;
@@ -131,8 +132,6 @@ private:
     int dFormat = -1, dPressed = -2;
     Hit dHover = Hit::none;
     juce::String dStatusText, dPresetText;
-
-    std::unique_ptr<juce::AlertWindow> nameDialog;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TolanaEditor)
 };
